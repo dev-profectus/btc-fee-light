@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from btc_fee_light.app import STORE, app
 from btc_fee_light.fees import (
     FeeStore,
+    _seed_history_from_blocks,
     classify_traffic_light,
     compute_speed_estimate,
     estimate_consolidation_vbytes,
@@ -95,3 +96,14 @@ def test_telegram_notifier_respects_cooldown(monkeypatch: pytest.MonkeyPatch) ->
         assert notifier.maybe_notify(snap) is True
         assert notifier.maybe_notify(snap) is False
         assert mock_send.call_count == 1
+
+def test_seed_history_from_recent_blocks() -> None:
+    fake_blocks = [
+        {"timestamp": 1796340963, "extras": {"medianFee": 9.2}},
+        {"timestamp": 1796340584, "extras": {"medianFee": 12.1}},
+    ]
+    with patch("btc_fee_light.fees._http_get_json_any", return_value=fake_blocks):
+        samples = _seed_history_from_blocks("https://mempool.space", btc_eur=50_000.0)
+    assert len(samples) == 2
+    assert samples[0].fastest_sat_vb == 12
+    assert samples[1].fastest_sat_vb == 9
