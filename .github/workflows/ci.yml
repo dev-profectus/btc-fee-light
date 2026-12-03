@@ -1,0 +1,96 @@
+name: CI & Security
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and run pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pytest -v
+
+  lint-and-sast:
+    name: Ruff & Bandit SAST
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Run Ruff & Bandit
+        run: |
+          python -m pip install --upgrade pip ruff bandit
+          ruff check src/ tests/
+          bandit -r src/ -ll
+
+  secret-and-compose-scan:
+    name: Gitleaks (SHA-256) & compose-guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Run Gitleaks (SHA-256 verified)
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz
+          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --verbose --redact
+      - name: Run compose-guard on Compose template
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/scan:ro" \
+            ghcr.io/dev-profectus/compose-guard:1.0.0 \
+            /scan/docker-compose.example.yml --min-score 100 --fail-on high
+
+  container:
+    name: Build & Publish Container (GHCR)
+    runs-on: ubuntu-latest
+    needs: [test, lint-and-sast, secret-and-compose-scan]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and smoke-test non-root image
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          docker build -t "ghcr.io/${{ github.repository }}:sha-${SHORT_SHA}" -t "ghcr.io/${{ github.repository }}:latest" .
+          docker run -d --name fee-smoke -e FEE_LIGHT_MODE=demo -p 127.0.0.1:8099:8000 "ghcr.io/${{ github.repository }}:latest"
+          sleep 3
+          curl -fsS http://127.0.0.1:8099/api/health
+          curl -fsS http://127.0.0.1:8099/api/fees | grep -q '"light"'
+          docker rm -f fee-smoke
+      - name: Push image to GitHub Container Registry
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "ghcr.io/${{ github.repository }}:sha-${SHORT_SHA}"
+          docker push "ghcr.io/${{ github.repository }}:latest"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            SEMVER="${GITHUB_REF_NAME#v}"
+            docker tag "ghcr.io/${{ github.repository }}:latest" "ghcr.io/${{ github.repository }}:${SEMVER}"
+            docker push "ghcr.io/${{ github.repository }}:${SEMVER}"
+          fi
