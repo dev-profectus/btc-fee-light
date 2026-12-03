@@ -81,6 +81,10 @@
         <span id="inputsPill" class="pill">10</span>
       </div>
       <div class="grid3" id="consGrid"></div>
+      <details style="margin-top:12px;color:var(--muted);font-size:0.88rem;line-height:1.5;">
+        <summary id="consWhyBtn" style="cursor:pointer;color:var(--text);font-weight:600;">O que é consolidar? (explicação simples)</summary>
+        <p id="consWhyText" style="margin-top:8px;"></p>
+      </details>
     </section>
 
     <section class="card">
@@ -103,7 +107,9 @@
         speedsTitle: "Quanto custa uma transferência normal agora?",
         consTitle: "Calculadora de Consolidação (juntar compras mensais)",
         consLabel: "Número de entradas (UTXOs):",
-        histTitle: "Tendência recente (sat/vB)",
+        histTitle: "Tendência recente — últimos blocos (sat/vB)",
+        consWhyBtn: "O que é consolidar? (explicação simples)",
+        consWhyText: "Imagina a tua carteira como um bolso com moedas: se fazes 12 compras pequenas ao longo do ano, ficas com 12 moedas separadas (UTXOs). Gastá-las juntas num dia caro custa muito mais taxa. Consolidar significa enviar o teu próprio Bitcoin para ti mesmo num dia VERDE, trocando essas 12 moedas por 1 única nota grande limpa.",
         whyTitle: "Como funcionam as taxas do Bitcoin? (em 30 segundos)",
         footer: "100% read-only · zero carteiras · zero chaves privadas · dados mempool.space",
         fast: "Rápida (~10 min)", medium: "Normal (~30 min)", economy: "Económica (~1 hora)",
@@ -123,7 +129,9 @@
         speedsTitle: "How much does a standard transfer cost right now?",
         consTitle: "UTXO Consolidation Calculator (merge monthly buys)",
         consLabel: "Number of inputs (UTXOs):",
-        histTitle: "Recent trend (sat/vB)",
+        histTitle: "Recent trend — mined blocks (sat/vB)",
+        consWhyBtn: "What is consolidation? (plain-language guide)",
+        consWhyText: "Think of your wallet like a pocket of coins: 12 monthly buys create 12 separate coins (UTXOs). Spending many small coins together on a busy day costs far more in fees. Consolidating means sending your own Bitcoin to yourself on a GREEN day, merging those 12 small coins into 1 clean bill.",
         whyTitle: "How do Bitcoin network fees work? (30-second guide)",
         footer: "100% read-only · zero wallets · zero private keys · data from mempool.space",
         fast: "Fast (~10 min)", medium: "Normal (~30 min)", economy: "Economy (~1 hour)",
@@ -170,14 +178,25 @@
         return;
       }
       const vals = history.map(h => h.fastest_sat_vb);
-      const min = Math.min(...vals, 1);
+      const min = Math.min(...vals);
       const max = Math.max(...vals, min + 1);
-      const pts = vals.map((v, i) => {
-        const x = (i / (vals.length - 1)) * 580 + 10;
-        const y = 74 - ((v - min) / (max - min)) * 60;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
-      svg.innerHTML = `<polyline fill="none" stroke="#f7931a" stroke-width="3" stroke-linecap="round" points="${pts}" />`;
+      const latest = vals[vals.length - 1];
+      const coords = vals.map((v, i) => {
+        const x = (i / (vals.length - 1)) * 560 + 20;
+        const y = 66 - ((v - min) / (max - min)) * 46;
+        return [x, y];
+      });
+      const pts = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+      const area = `20,70 ${pts} 580,70`;
+      const [lx, ly] = coords[coords.length - 1];
+      svg.innerHTML = `
+        <polygon fill="rgba(247,147,26,0.14)" points="${area}" />
+        <polyline fill="none" stroke="#f7931a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+        <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.5" fill="#f7931a" />
+        <text x="10" y="14" fill="#8fa1bc" font-size="11">max ${max} sat/vB</text>
+        <text x="10" y="81" fill="#8fa1bc" font-size="11">min ${min} sat/vB</text>
+        <text x="588" y="14" text-anchor="end" fill="#e8eef7" font-size="11" font-weight="700">now ${latest} sat/vB</text>
+      `;
     }
 
     function renderAll() {
@@ -186,6 +205,8 @@
       document.getElementById("speedsTitle").textContent = t.speedsTitle;
       document.getElementById("consTitle").textContent = t.consTitle;
       document.getElementById("consLabel").textContent = t.consLabel;
+      document.getElementById("consWhyBtn").textContent = t.consWhyBtn;
+      document.getElementById("consWhyText").textContent = t.consWhyText;
       document.getElementById("histTitle").textContent = t.histTitle;
       document.getElementById("whyTitle").textContent = t.whyTitle;
       document.getElementById("footerText").textContent = t.footer;
