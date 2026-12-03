@@ -94,8 +94,8 @@ def classify_traffic_light(
     return "red"
 
 
-def _http_get_json(url: str, timeout: float = 5.0) -> dict[str, Any]:
-    """Fetch JSON over HTTP/HTTPS using stdlib http.client (avoids urllib B310)."""
+def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
+    """Fetch JSON (object or list) via stdlib http.client (avoids urllib B310)."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError(f"Invalid API URL: {url}")
@@ -110,17 +110,54 @@ def _http_get_json(url: str, timeout: float = 5.0) -> dict[str, Any]:
     )
     conn = conn_cls(parsed.hostname, port, timeout=timeout)
     try:
-        conn.request("GET", path, headers={"User-Agent": "btc-fee-light/0.1.0"})
+        conn.request("GET", path, headers={"User-Agent": "btc-fee-light/1.0.0"})
         resp = conn.getresponse()
         body = resp.read().decode("utf-8", errors="replace")
         if resp.status >= 300:
             raise OSError(f"Upstream HTTP {resp.status}")
-        data = json.loads(body)
-        if not isinstance(data, dict):
-            raise ValueError("Expected JSON object from upstream")
-        return data
+        return json.loads(body)
     finally:
         conn.close()
+
+
+def _http_get_json(url: str, timeout: float = 5.0) -> dict[str, Any]:
+    """Fetch a JSON object over HTTP/HTTPS."""
+    data = _http_get_json_any(url, timeout=timeout)
+    if not isinstance(data, dict):
+        raise ValueError("Expected JSON object from upstream")
+    return data
+
+
+def _seed_history_from_blocks(base: str, btc_eur: float) -> list[HistorySample]:
+    """Seed initial sparkline samples from the 15 most recently mined Bitcoin blocks."""
+    try:
+        raw = _http_get_json_any(f"{base}/api/v1/blocks", timeout=5.0)
+    except (OSError, ValueError, http.client.HTTPException):
+        return []
+    if not isinstance(raw, list):
+        return []
+
+    samples: list[HistorySample] = []
+    for block in reversed(raw[:15]):
+        if not isinstance(block, dict):
+            continue
+        ts_val = block.get("timestamp")
+        extras = block.get("extras")
+        if not isinstance(ts_val, (int, float)) or not isinstance(extras, dict):
+            continue
+        med_fee = extras.get("medianFee")
+        if not isinstance(med_fee, (int, float)):
+            continue
+        sat_vb = max(1, round(float(med_fee)))
+        eur = round((sat_vb * STANDARD_SEGWIT_VBYTES / SATOSHIS_PER_BTC) * btc_eur, 2)
+        samples.append(
+            HistorySample(
+                timestamp=datetime.fromtimestamp(int(ts_val), tz=UTC).isoformat(),
+                fastest_sat_vb=sat_vb,
+                standard_eur=eur,
+            )
+        )
+    return samples
 
 
 class FeeStore:
@@ -221,6 +258,10 @@ class FeeStore:
             try:
                 fees = _http_get_json(f"{base}/api/v1/fees/recommended", timeout=5.0)
                 prices = _http_get_json(f"{base}/api/v1/prices", timeout=5.0)
+                btc_eur_val = float(prices.get("EUR", 85_000.0))
+                if not self._history:
+                    for item in _seed_history_from_blocks(base, btc_eur_val):
+                        self._history.append(item)
                 snap = self._build_snapshot(
                     mode="live",
                     fastest=int(fees.get("fastestFee", 2)),
