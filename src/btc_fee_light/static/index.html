@@ -166,12 +166,11 @@
       const el = document.getElementById(containerId);
       el.innerHTML = tiers.map(([label, item]) => {
         const primary = currency === "usd" ? fmtUsd(item.usd) : fmtEur(item.eur);
-        const secondary = currency === "usd" ? fmtEur(item.eur) : fmtUsd(item.usd);
         return `
         <div class="tier">
           <div class="tier-label">${label}</div>
           <div class="tier-eur">${primary}</div>
-          <div class="tier-sub">${item.sats.toLocaleString()} sats · ${item.sat_per_vb} sat/vB · ${secondary}</div>
+          <div class="tier-sub">${item.sats.toLocaleString()} sats · ${item.sat_per_vb} sat/vB</div>
         </div>
       `;
       }).join("");
@@ -217,7 +216,15 @@
       document.getElementById("histTitle").textContent = t.histTitle;
       document.getElementById("whyTitle").textContent = t.whyTitle;
       document.getElementById("footerText").textContent = t.footer;
-      document.getElementById("tipsBox").innerHTML = t.tips.map(x => `<p>${x}</p>`).join("");
+      const tips = t.tips.map((x) => {
+        if (currency !== "usd") return x;
+        return x
+          .replace("valor em euros", "valor em dólares")
+          .replace("20 € ou 100.000 €", "$20 ou $100.000")
+          .replace("euro amount", "dollar amount")
+          .replace("€20 or €100,000", "$20 or $100,000");
+      });
+      document.getElementById("tipsBox").innerHTML = tips.map(x => `<p>${x}</p>`).join("");
 
       if (lastFees) {
         const lamp = document.getElementById("lamp");
