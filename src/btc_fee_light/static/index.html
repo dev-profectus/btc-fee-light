@@ -56,7 +56,7 @@
   <div class="wrap">
     <header>
       <div class="brand"><span class="dot-btc"></span><span>Bitcoin Fee Light</span></div>
-      <button id="langBtn" class="lang-btn" type="button">EN</button>
+      <div style="display:flex;gap:8px;"><button id="currBtn" class="lang-btn" type="button">USD</button><button id="langBtn" class="lang-btn" type="button">EN</button></div>
     </header>
 
     <section class="card hero">
@@ -149,10 +149,12 @@
     };
 
     let lang = "pt";
+    let currency = "eur";
     let lastFees = null;
     let lastCons = null;
 
     function fmtEur(v) { return `${Number(v).toFixed(2)} €`; }
+    function fmtUsd(v) { return `$${Number(v).toFixed(2)}`; }
 
     function renderCards(containerId, data) {
       const t = I18N[lang];
@@ -162,13 +164,17 @@
         [t.economy, data.economy]
       ];
       const el = document.getElementById(containerId);
-      el.innerHTML = tiers.map(([label, item]) => `
+      el.innerHTML = tiers.map(([label, item]) => {
+        const primary = currency === "usd" ? fmtUsd(item.usd) : fmtEur(item.eur);
+        const secondary = currency === "usd" ? fmtEur(item.eur) : fmtUsd(item.usd);
+        return `
         <div class="tier">
           <div class="tier-label">${label}</div>
-          <div class="tier-eur">${fmtEur(item.eur)}</div>
-          <div class="tier-sub">${item.sats.toLocaleString()} sats · ${item.sat_per_vb} sat/vB · $${Number(item.usd).toFixed(2)}</div>
+          <div class="tier-eur">${primary}</div>
+          <div class="tier-sub">${item.sats.toLocaleString()} sats · ${item.sat_per_vb} sat/vB · ${secondary}</div>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function renderSparkline(history) {
@@ -202,6 +208,7 @@
     function renderAll() {
       const t = I18N[lang];
       document.getElementById("langBtn").textContent = t.toggle;
+      document.getElementById("currBtn").textContent = currency === "eur" ? "USD" : "EUR";
       document.getElementById("speedsTitle").textContent = t.speedsTitle;
       document.getElementById("consTitle").textContent = t.consTitle;
       document.getElementById("consLabel").textContent = t.consLabel;
@@ -218,8 +225,9 @@
         const [h, s] = t.lights[lastFees.light] || t.lights.yellow;
         document.getElementById("headline").textContent = h;
         document.getElementById("subline").textContent = s;
+        const btcPrice = currency === "usd" ? `$${Number(lastFees.btc_usd).toLocaleString()}` : `${Number(lastFees.btc_eur).toLocaleString()} €`;
         document.getElementById("meta").textContent =
-          `BTC ≈ ${Number(lastFees.btc_eur).toLocaleString()} € · ${lastFees.standard_vbytes} vB · ${lastFees.mode}`;
+          `BTC ≈ ${btcPrice} · ${lastFees.standard_vbytes} vB · ${lastFees.mode}`;
         renderCards("speedsGrid", lastFees);
         renderSparkline(lastFees.history);
       }
@@ -240,6 +248,10 @@
       await loadConsolidation(document.getElementById("inputsRange").value);
     }
 
+    document.getElementById("currBtn").addEventListener("click", () => {
+      currency = currency === "eur" ? "usd" : "eur";
+      renderAll();
+    });
     document.getElementById("langBtn").addEventListener("click", () => {
       lang = lang === "pt" ? "en" : "pt";
       renderAll();
