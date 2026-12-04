@@ -9,6 +9,18 @@
 
 ---
 
+![Bitcoin Fee Light — Live Traffic Light UI](docs/screenshot.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    MP["mempool.space API<br/>(or self-hosted node)"] -->|"60s TTL cache<br/>+ 15-block seed"| API["btc-fee-light<br/>FastAPI (UID 10001, read-only)"]
+    API --> UI["Bilingual SPA (PT-PT / EN)<br/>Traffic Light + Consolidation + Sparkline"]
+    API --> PROM["/api/metrics<br/>Prometheus Gauges"]
+    API -->|"Green <= 0.50 EUR<br/>(4h cooldown)"| TG["Telegram Bot Alert"]
+```
+
 ## Why `btc-fee-light`?
 
 Newcomers opening a Bitcoin fee explorer see numbers like `14 sat/vB` and have no idea whether that means €0.20 or €20.00. **`btc-fee-light`** translates live `mempool.space` fee estimates into a clear traffic light:
