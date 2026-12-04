@@ -61,12 +61,12 @@ class GreenFeeNotifier:
             self._last_notified = now
 
         msg = (
-            "Bitcoin Fee Light: VERDE (Barato!)\n"
-            f"- Transferencia normal (~30 min): {snapshot.medium.eur:.2f} EUR "
+            "\U0001f7e2 Bitcoin Fee Light: VERDE (Barato!)\n"
+            f"- Transfer\u00eancia normal (~30 min): {snapshot.medium.eur:.2f} EUR "
             f"({snapshot.medium.sat_per_vb} sat/vB)\n"
-            f"- Rapida (~10 min): {snapshot.fast.eur:.2f} EUR "
+            f"- R\u00e1pida (~10 min): {snapshot.fast.eur:.2f} EUR "
             f"({snapshot.fast.sat_per_vb} sat/vB)\n"
-            "Otima altura para transferir ou consolidar UTXOs."
+            "\u00d3tima altura para transferir ou consolidar UTXOs."
         )
         try:
             send_telegram_message(token, chat_id, msg)
