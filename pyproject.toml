@@ -4,14 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "btc-fee-light"
-version = "1.0.1"
+version = "1.1.0"
 description = "Zero-jargon Bitcoin network fee traffic light (EUR/USD/sats) with consolidation calculator and Telegram alerts"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115.0",
-    "uvicorn>=0.32.0",
+    "fastapi>=0.115.0,<0.166",
+    # fastapi>=0.165 calls opentelemetry._logs.get_logger() in a way that breaks with
+    # opentelemetry-api 1.46.0 (TypeError on every request); keep below until fixed upstream.
+    "opentelemetry-api<1.46",
+    "uvicorn>=0.32.0,<1.0",
 ]
 
 [project.optional-dependencies]

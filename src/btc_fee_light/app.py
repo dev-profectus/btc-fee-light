@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import logging
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +34,49 @@ CSP_HEADER = (
 
 STORE = FeeStore()
 NOTIFIER = GreenFeeNotifier()
+LOGGER = logging.getLogger("btc_fee_light")
+
+
+def run_alert_cycle() -> bool:
+    """Refresh fees and evaluate the Telegram alert once (blocking; run in a thread)."""
+    return NOTIFIER.maybe_notify(STORE.get_snapshot())
+
+
+def _alert_interval() -> float:
+    raw = os.getenv("ALERT_CHECK_INTERVAL_SECONDS", "").strip()
+    try:
+        value = float(raw) if raw else STORE.ttl
+    except ValueError:
+        value = STORE.ttl
+    return value if value > 0 else STORE.ttl
+
+
+async def _alert_loop(interval: float) -> None:
+    """Evaluate fees every interval, independent of any HTTP client polling /api/fees."""
+    while True:
+        try:
+            await asyncio.to_thread(run_alert_cycle)
+        except Exception:  # keep the loop alive on any unexpected error
+            LOGGER.exception("Background fee/alert cycle failed")
+        await asyncio.sleep(interval)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(_alert_loop(_alert_interval()))
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
 
 app = FastAPI(
     title="btc-fee-light",
     version=__version__,
     description="Zero-jargon Bitcoin network fee traffic light in EUR/USD/sats.",
+    lifespan=lifespan,
 )
 
 
@@ -53,17 +97,16 @@ def index() -> HTMLResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    """Liveness check for container healthchecks and Uptime Kuma."""
-    snap = STORE.get_snapshot()
-    return {"status": "ok", "version": __version__, "mode": snap.mode}
+    """Liveness check for container healthchecks and Uptime Kuma (never calls upstream)."""
+    snap = STORE.peek()
+    return {"status": "ok", "version": __version__, "mode": snap.mode if snap else "starting"}
 
 
 @app.get("/api/fees")
 def get_fees() -> dict[str, Any]:
     """Return current Bitcoin fee traffic light, EUR/USD/sats costs, and 24h history."""
-    snap = STORE.get_snapshot()
-    NOTIFIER.maybe_notify(snap)
-    return snap.to_dict()
+    # Telegram alerts are evaluated by the background task, not on the request path.
+    return STORE.get_snapshot().to_dict()
 
 
 @app.get("/api/consolidate")
@@ -110,6 +153,12 @@ def prometheus_metrics() -> PlainTextResponse:
         "# HELP btc_fee_light_status Traffic light state (0=green, 1=yellow, 2=red).",
         "# TYPE btc_fee_light_status gauge",
         f"btc_fee_light_status {LIGHT_CODE.get(snap.light, 1)}",
+        "# HELP btc_fee_upstream_up 1 if the snapshot holds fresh live mempool.space data.",
+        "# TYPE btc_fee_upstream_up gauge",
+        f"btc_fee_upstream_up {1 if snap.mode == 'live' else 0}",
+        "# HELP btc_fee_snapshot_age_seconds Seconds since the served snapshot was built.",
+        "# TYPE btc_fee_snapshot_age_seconds gauge",
+        f"btc_fee_snapshot_age_seconds {snap.age_seconds():.1f}",
         "",
     ]
     return PlainTextResponse(

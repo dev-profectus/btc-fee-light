@@ -65,3 +65,4 @@ docker compose -f docker-compose.example.yml up -d
 | `TELEGRAM_BOT_TOKEN` | *(empty)* | Optional Telegram bot token for green-fee alerts |
 | `TELEGRAM_CHAT_ID` | *(empty)* | Optional Telegram chat ID |
 | `ALERT_COOLDOWN_SECONDS` | `14400` | Minimum interval between Telegram notifications (4h) |
+| `ALERT_CHECK_INTERVAL_SECONDS` | `60` | Background task interval to refresh fees and evaluate alerts (only fresh `live` data can alert) |

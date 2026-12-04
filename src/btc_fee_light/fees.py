@@ -9,13 +9,39 @@ import os
 import threading
 import time
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
+from btc_fee_light import __version__
+
 STANDARD_SEGWIT_VBYTES = 141  # 1 P2WPKH input + 2 P2WPKH outputs
 SATOSHIS_PER_BTC = 100_000_000
+USER_AGENT = f"btc-fee-light/{__version__}"
+MAX_BACKOFF_SEC = 3600.0
+
+# Errors that mean "upstream unavailable or returned unusable data" -> clean fallback.
+UPSTREAM_ERRORS: tuple[type[BaseException], ...] = (
+    OSError,
+    ValueError,
+    TypeError,
+    OverflowError,
+    http.client.HTTPException,
+)
+
+
+class UpstreamHTTPError(OSError):
+    """Non-2xx upstream response, carrying an optional Retry-After hint (seconds)."""
+
+    def __init__(self, status: int, retry_after: float | None = None) -> None:
+        super().__init__(f"Upstream HTTP {status}")
+        self.status = status
+        self.retry_after = retry_after
+
+
+class UpstreamDataError(ValueError):
+    """Upstream JSON is missing keys or contains non-finite / out-of-range values."""
 
 
 @dataclass(frozen=True)
@@ -30,7 +56,7 @@ class SpeedEstimate:
 
 @dataclass(frozen=True)
 class HistorySample:
-    """Compact historical point for the 24h fee sparkline."""
+    """Compact historical point for the fee sparkline."""
 
     timestamp: str
     fastest_sat_vb: int
@@ -39,7 +65,11 @@ class HistorySample:
 
 @dataclass(frozen=True)
 class FeeSnapshot:
-    """Aggregated traffic-light fee snapshot returned by GET /api/fees."""
+    """Aggregated traffic-light fee snapshot returned by GET /api/fees.
+
+    mode: "live" (fresh upstream data), "stale" (last live data, upstream failing),
+    "fallback" (no live data yet, static placeholder values) or "demo".
+    """
 
     mode: str
     light: str  # "green" | "yellow" | "red"
@@ -56,20 +86,44 @@ class FeeSnapshot:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
+    def age_seconds(self, now: datetime | None = None) -> float:
+        """Seconds elapsed since the underlying data was fetched/built."""
+        current = now or datetime.now(UTC)
+        return max(0.0, (current - datetime.fromisoformat(self.updated_at)).total_seconds())
+
+
+@dataclass(frozen=True)
+class ValidatedFees:
+    """Upstream fees/prices after strict validation."""
+
+    fastest: int
+    half_hour: int
+    hour: int
+    btc_eur: float
+    btc_usd: float
+
 
 def estimate_consolidation_vbytes(inputs: int) -> int:
     """Calculate Native SegWit (P2WPKH) vBytes for N inputs -> 1 output."""
     return math.ceil(10.5 + (inputs * 68) + 31)
 
 
+def _fee_rate(sat_per_vb: float) -> int:
+    """Round a fee rate UP to whole sat/vB (never underestimate), minimum 1."""
+    value = float(sat_per_vb)
+    if not math.isfinite(value):
+        raise UpstreamDataError(f"Non-finite fee rate: {sat_per_vb!r}")
+    return max(1, math.ceil(value))
+
+
 def compute_speed_estimate(
-    sat_per_vb: int,
+    sat_per_vb: float,
     vbytes: int,
     btc_eur: float,
     btc_usd: float,
 ) -> SpeedEstimate:
     """Convert sat/vB and transaction vBytes into sats, EUR, and USD."""
-    rate = max(1, int(sat_per_vb))
+    rate = _fee_rate(sat_per_vb)
     sats = rate * vbytes
     btc = sats / SATOSHIS_PER_BTC
     return SpeedEstimate(
@@ -94,6 +148,43 @@ def classify_traffic_light(
     return "red"
 
 
+def _require_number(data: dict[str, Any], key: str, *, minimum: float, strict: bool) -> float:
+    if key not in data:
+        raise UpstreamDataError(f"Missing upstream key: {key}")
+    raw = data[key]
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise UpstreamDataError(f"Non-numeric upstream value for {key}: {raw!r}")
+    value = float(raw)
+    if not math.isfinite(value):
+        raise UpstreamDataError(f"Non-finite upstream value for {key}: {raw!r}")
+    if value < minimum or (strict and value == minimum):
+        raise UpstreamDataError(f"Out-of-range upstream value for {key}: {raw!r}")
+    return value
+
+
+def _validate_payload(fees: Any, prices: Any) -> ValidatedFees:
+    """Validate mempool.space fees/prices; raise UpstreamDataError on any anomaly."""
+    if not isinstance(fees, dict) or not isinstance(prices, dict):
+        raise UpstreamDataError("Expected JSON objects for fees and prices")
+    return ValidatedFees(
+        fastest=math.ceil(_require_number(fees, "fastestFee", minimum=1.0, strict=False)),
+        half_hour=math.ceil(_require_number(fees, "halfHourFee", minimum=1.0, strict=False)),
+        hour=math.ceil(_require_number(fees, "hourFee", minimum=1.0, strict=False)),
+        btc_eur=_require_number(prices, "EUR", minimum=0.0, strict=True),
+        btc_usd=_require_number(prices, "USD", minimum=0.0, strict=True),
+    )
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        seconds = float(value.strip())
+    except ValueError:
+        return None  # HTTP-date form is not worth parsing here; default backoff applies
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
 def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
     """Fetch JSON (object or list) via stdlib http.client (avoids urllib B310)."""
     parsed = urlparse(url)
@@ -110,11 +201,11 @@ def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
     )
     conn = conn_cls(parsed.hostname, port, timeout=timeout)
     try:
-        conn.request("GET", path, headers={"User-Agent": "btc-fee-light/1.0.0"})
+        conn.request("GET", path, headers={"User-Agent": USER_AGENT})
         resp = conn.getresponse()
         body = resp.read().decode("utf-8", errors="replace")
         if resp.status >= 300:
-            raise OSError(f"Upstream HTTP {resp.status}")
+            raise UpstreamHTTPError(resp.status, _parse_retry_after(resp.getheader("Retry-After")))
         return json.loads(body)
     finally:
         conn.close()
@@ -132,7 +223,7 @@ def _seed_history_from_blocks(base: str, btc_eur: float) -> list[HistorySample]:
     """Seed initial sparkline samples from the 15 most recently mined Bitcoin blocks."""
     try:
         raw = _http_get_json_any(f"{base}/api/v1/blocks", timeout=5.0)
-    except (OSError, ValueError, http.client.HTTPException):
+    except UPSTREAM_ERRORS:
         return []
     if not isinstance(raw, list):
         return []
@@ -141,47 +232,61 @@ def _seed_history_from_blocks(base: str, btc_eur: float) -> list[HistorySample]:
     for block in reversed(raw[:15]):
         if not isinstance(block, dict):
             continue
-        ts_val = block.get("timestamp")
         extras = block.get("extras")
-        if not isinstance(ts_val, (int, float)) or not isinstance(extras, dict):
+        if not isinstance(extras, dict):
             continue
-        med_fee = extras.get("medianFee")
-        if not isinstance(med_fee, (int, float)):
+        try:
+            ts = _require_number(block, "timestamp", minimum=0.0, strict=True)
+            sat_vb = _fee_rate(_require_number(extras, "medianFee", minimum=0.0, strict=False))
+            timestamp = datetime.fromtimestamp(int(ts), tz=UTC).isoformat()
+        except UPSTREAM_ERRORS:
             continue
-        sat_vb = max(1, round(float(med_fee)))
         eur = round((sat_vb * STANDARD_SEGWIT_VBYTES / SATOSHIS_PER_BTC) * btc_eur, 2)
         samples.append(
-            HistorySample(
-                timestamp=datetime.fromtimestamp(int(ts_val), tz=UTC).isoformat(),
-                fastest_sat_vb=sat_vb,
-                standard_eur=eur,
-            )
+            HistorySample(timestamp=timestamp, fastest_sat_vb=sat_vb, standard_eur=eur)
         )
     return samples
 
 
 class FeeStore:
-    """Thread-safe 60s cached fee fetcher with 24h ring buffer and demo mode."""
+    """Thread-safe cached fee fetcher with single-flight refresh and failure backoff.
+
+    Network I/O never runs while ``_lock`` is held: readers always get the cached (or
+    stale) snapshot immediately while one thread refreshes. Failures are cached
+    ("negative cache") for at least one TTL, or longer when upstream sends Retry-After.
+    """
 
     def __init__(self, cache_ttl_sec: float = 60.0) -> None:
         self._ttl = cache_ttl_sec
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # guards the state below (never held during I/O)
+        self._fetch_lock = threading.Lock()  # single-flight upstream refresh
         self._cached_at: float = 0.0
+        self._next_fetch_at: float = 0.0
         self._cached: FeeSnapshot | None = None
         self._history: deque[HistorySample] = deque(maxlen=144)
+
+    @property
+    def ttl(self) -> float:
+        return self._ttl
+
+    def peek(self) -> FeeSnapshot | None:
+        """Return the cached snapshot without ever contacting upstream."""
+        with self._lock:
+            return self._cached
 
     def _build_snapshot(
         self,
         *,
         mode: str,
-        fastest: int,
-        half_hour: int,
-        hour: int,
+        fastest: float,
+        half_hour: float,
+        hour: float,
         btc_eur: float,
         btc_usd: float,
         green_max: float,
         yellow_max: float,
     ) -> FeeSnapshot:
+        """Build a snapshot and append a history sample. Caller must hold ``_lock``."""
         now_iso = datetime.now(UTC).isoformat()
         fast = compute_speed_estimate(fastest, STANDARD_SEGWIT_VBYTES, btc_eur, btc_usd)
         medium = compute_speed_estimate(half_hour, STANDARD_SEGWIT_VBYTES, btc_eur, btc_usd)
@@ -213,68 +318,104 @@ class FeeStore:
             history=list(self._history),
         )
 
+    def _cache_hit(self, mode: str, now: float) -> FeeSnapshot | None:
+        """Return the cached snapshot if still valid for ``mode``. Caller holds ``_lock``."""
+        cached = self._cached
+        if cached is None or now >= self._next_fetch_at:
+            return None
+        if (mode == "demo") != (cached.mode == "demo"):
+            return None
+        return cached
+
+    def _demo_snapshot(self, now: float, green_max: float, yellow_max: float) -> FeeSnapshot:
+        with self._lock:
+            if not self._history:
+                for idx, (sat, eur) in enumerate(
+                    [(6, 0.72), (5, 0.60), (4, 0.48), (3, 0.36), (2, 0.24)]
+                ):
+                    self._history.append(
+                        HistorySample(
+                            timestamp=f"2026-12-03T1{idx}:00:00+00:00",
+                            fastest_sat_vb=sat,
+                            standard_eur=eur,
+                        )
+                    )
+            snap = self._build_snapshot(
+                mode="demo",
+                fastest=3,
+                half_hour=2,
+                hour=1,
+                btc_eur=85_000.0,
+                btc_usd=92_000.0,
+                green_max=green_max,
+                yellow_max=yellow_max,
+            )
+            self._cached = snap
+            self._cached_at = now
+            self._next_fetch_at = now + self._ttl
+            return snap
+
     def get_snapshot(self, *, force_refresh: bool = False) -> FeeSnapshot:
         mode = os.getenv("FEE_LIGHT_MODE", "live").strip().lower()
         green_max = float(os.getenv("GREEN_MAX_EUR", "0.50"))
         yellow_max = float(os.getenv("YELLOW_MAX_EUR", "2.00"))
 
         with self._lock:
-            now = time.monotonic()
-            if (
-                not force_refresh
-                and self._cached is not None
-                and self._cached.mode == mode
-                and now - self._cached_at < self._ttl
-            ):
-                return self._cached
+            if not force_refresh and (hit := self._cache_hit(mode, time.monotonic())):
+                return hit
 
-            if mode == "demo":
-                if not self._history:
-                    for idx, (sat, eur) in enumerate(
-                        [(6, 0.72), (5, 0.60), (4, 0.48), (3, 0.36), (2, 0.24)]
-                    ):
-                        self._history.append(
-                            HistorySample(
-                                timestamp=f"2026-12-03T1{idx}:00:00+00:00",
-                                fastest_sat_vb=sat,
-                                standard_eur=eur,
-                            )
-                        )
-                snap = self._build_snapshot(
-                    mode="demo",
-                    fastest=3,
-                    half_hour=2,
-                    hour=1,
-                    btc_eur=85_000.0,
-                    btc_usd=92_000.0,
-                    green_max=green_max,
-                    yellow_max=yellow_max,
-                )
-                self._cached = snap
-                self._cached_at = now
-                return snap
+        if mode == "demo":
+            return self._demo_snapshot(time.monotonic(), green_max, yellow_max)
 
-            base = os.getenv("MEMPOOL_API_BASE", "https://mempool.space").rstrip("/")
-            try:
-                fees = _http_get_json(f"{base}/api/v1/fees/recommended", timeout=5.0)
-                prices = _http_get_json(f"{base}/api/v1/prices", timeout=5.0)
-                btc_eur_val = float(prices.get("EUR", 85_000.0))
-                if not self._history:
-                    for item in _seed_history_from_blocks(base, btc_eur_val):
-                        self._history.append(item)
-                snap = self._build_snapshot(
-                    mode="live",
-                    fastest=int(fees.get("fastestFee", 2)),
-                    half_hour=int(fees.get("halfHourFee", 2)),
-                    hour=int(fees.get("hourFee", 1)),
-                    btc_eur=float(prices.get("EUR", 85_000.0)),
-                    btc_usd=float(prices.get("USD", 92_000.0)),
-                    green_max=green_max,
-                    yellow_max=yellow_max,
-                )
-            except (OSError, ValueError, http.client.HTTPException):
+        # Single-flight: if another thread is already refreshing and we have something
+        # cached, serve it immediately instead of queueing behind upstream I/O.
+        with self._lock:
+            have_cache = self._cached is not None
+        if not self._fetch_lock.acquire(blocking=not have_cache):
+            with self._lock:
                 if self._cached is not None:
                     return self._cached
+            self._fetch_lock.acquire()
+        try:
+            with self._lock:
+                if not force_refresh and (hit := self._cache_hit(mode, time.monotonic())):
+                    return hit  # refreshed by another thread while we waited
+                need_seed = not self._history
+            return self._refresh_live(green_max, yellow_max, need_seed)
+        finally:
+            self._fetch_lock.release()
+
+    def _refresh_live(self, green_max: float, yellow_max: float, need_seed: bool) -> FeeSnapshot:
+        """Fetch upstream (outside ``_lock``), then publish the result under ``_lock``."""
+        base = os.getenv("MEMPOOL_API_BASE", "https://mempool.space").rstrip("/")
+        data: ValidatedFees | None = None
+        seed: list[HistorySample] = []
+        backoff = self._ttl
+        try:
+            fees = _http_get_json(f"{base}/api/v1/fees/recommended", timeout=5.0)
+            prices = _http_get_json(f"{base}/api/v1/prices", timeout=5.0)
+            data = _validate_payload(fees, prices)
+            if need_seed:
+                seed = _seed_history_from_blocks(base, data.btc_eur)
+        except UpstreamHTTPError as exc:
+            if exc.retry_after is not None:
+                backoff = min(MAX_BACKOFF_SEC, max(self._ttl, exc.retry_after))
+        except UPSTREAM_ERRORS:
+            pass
+
+        now = time.monotonic()
+        with self._lock:
+            if data is None:
+                # Negative cache: do not hit upstream again before the backoff expires.
+                self._next_fetch_at = now + backoff
+                if self._cached is not None and self._cached.mode != "demo":
+                    stale = (
+                        self._cached
+                        if self._cached.mode in ("stale", "fallback")
+                        else replace(self._cached, mode="stale")
+                    )
+                    self._cached = stale
+                    return stale
                 snap = self._build_snapshot(
                     mode="fallback",
                     fastest=3,
@@ -285,7 +426,20 @@ class FeeStore:
                     green_max=green_max,
                     yellow_max=yellow_max,
                 )
-
+            else:
+                if not self._history:
+                    self._history.extend(seed)
+                snap = self._build_snapshot(
+                    mode="live",
+                    fastest=data.fastest,
+                    half_hour=data.half_hour,
+                    hour=data.hour,
+                    btc_eur=data.btc_eur,
+                    btc_usd=data.btc_usd,
+                    green_max=green_max,
+                    yellow_max=yellow_max,
+                )
+                self._next_fetch_at = now + self._ttl
             self._cached = snap
             self._cached_at = now
             return snap

@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.0 (2026-12-04)
+### Fixes
+- **Dependencies:** upper bounds `fastapi<0.166`, `opentelemetry-api<1.46`, `uvicorn<1.0`. A clean install resolved fastapi 0.165.1 + opentelemetry-api 1.46.0, which broke every request (`TypeError` in `get_logger`).
+- **No false alerts:** Telegram alerts only fire on fresh `live` data. Never on `fallback` (placeholder values), `stale` (upstream failing) or `demo`.
+- **Upstream validation:** `_validate_payload()` requires `fastestFee/halfHourFee/hourFee` (finite, >= 1) and `EUR/USD` (finite, > 0). Missing, null, NaN/Infinity, negative or non-numeric values now degrade cleanly to `stale`/`fallback` instead of HTTP 500 or silently wrong "live" values.
+- **Fee rounding:** fractional sat/vB rates are rounded **up** (`math.ceil`) instead of truncated (1.9 -> 2, not 1).
+- **Concurrency & outages:** upstream I/O runs outside the store lock (single-flight refresh; readers get the cached/stale snapshot immediately). Failures are negatively cached for one TTL, or `Retry-After` up to 1h, instead of retrying on every request. `/api/health` no longer contacts upstream.
+- **Autonomous alerts:** a FastAPI lifespan background task refreshes fees and evaluates alerts every `ALERT_CHECK_INTERVAL_SECONDS` (default 60s), without depending on `/api/fees` traffic.
+### Added
+- Prometheus gauges `btc_fee_upstream_up` and `btc_fee_snapshot_age_seconds`. New snapshot mode `stale`.
+- Versioned `User-Agent` (`btc-fee-light/1.1.0`), image `ghcr.io/dev-profectus/btc-fee-light:1.1.0`.
+
 ## v1.0.1 (2026-12-04)
 - Added interactive EUR / USD currency toggle button in the web UI header.
 - Polished PT-PT accents and green indicator in Telegram notifications.

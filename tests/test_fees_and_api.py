@@ -76,7 +76,10 @@ def test_live_fetch_with_mocked_mempool_api(monkeypatch: pytest.MonkeyPatch) -> 
             return {"fastestFee": 40, "halfHourFee": 30, "hourFee": 20}
         return {"EUR": 90_000.0, "USD": 98_000.0}
 
-    with patch("btc_fee_light.fees._http_get_json", side_effect=fake_get):
+    with (
+        patch("btc_fee_light.fees._http_get_json", side_effect=fake_get),
+        patch("btc_fee_light.fees._http_get_json_any", return_value=[]),
+    ):
         snap = store.get_snapshot(force_refresh=True)
 
     assert snap.mode == "live"
@@ -90,12 +93,24 @@ def test_telegram_notifier_respects_cooldown(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "123456")
     monkeypatch.setenv("ALERT_COOLDOWN_SECONDS", "3600")
 
-    snap = FeeStore().get_snapshot(force_refresh=True)
+    def fake_get(url: str, timeout: float = 5.0) -> dict[str, object]:
+        if url.endswith("/fees/recommended"):
+            return {"fastestFee": 3, "halfHourFee": 2, "hourFee": 1}
+        return {"EUR": 85_000.0, "USD": 92_000.0}
+
+    monkeypatch.setenv("FEE_LIGHT_MODE", "live")
+    with (
+        patch("btc_fee_light.fees._http_get_json", side_effect=fake_get),
+        patch("btc_fee_light.fees._http_get_json_any", return_value=[]),
+    ):
+        snap = FeeStore().get_snapshot(force_refresh=True)
+    assert snap.mode == "live" and snap.light == "green"
     notifier = GreenFeeNotifier()
     with patch("btc_fee_light.notifier.send_telegram_message") as mock_send:
         assert notifier.maybe_notify(snap) is True
         assert notifier.maybe_notify(snap) is False
         assert mock_send.call_count == 1
+
 
 def test_seed_history_from_recent_blocks() -> None:
     fake_blocks = [
@@ -105,5 +120,6 @@ def test_seed_history_from_recent_blocks() -> None:
     with patch("btc_fee_light.fees._http_get_json_any", return_value=fake_blocks):
         samples = _seed_history_from_blocks("https://mempool.space", btc_eur=50_000.0)
     assert len(samples) == 2
-    assert samples[0].fastest_sat_vb == 12
-    assert samples[1].fastest_sat_vb == 9
+    # Fractional medianFee is rounded UP (never underestimate fees).
+    assert samples[0].fastest_sat_vb == 13
+    assert samples[1].fastest_sat_vb == 10

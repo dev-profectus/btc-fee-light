@@ -44,8 +44,9 @@ class GreenFeeNotifier:
         self._last_notified: float = 0.0
 
     def maybe_notify(self, snapshot: FeeSnapshot) -> bool:
-        """Send Telegram alert if green, configured, and outside cooldown."""
-        if snapshot.light != "green":
+        """Send Telegram alert if live data is green, configured, and outside cooldown."""
+        # Never alert on placeholder data (fallback/demo) or stale data from a failing upstream.
+        if snapshot.mode != "live" or snapshot.light != "green":
             return False
 
         token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
