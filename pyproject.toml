@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "btc-fee-light"
-version = "1.0.0"
+version = "1.0.1"
 description = "Zero-jargon Bitcoin network fee traffic light (EUR/USD/sats) with consolidation calculator and Telegram alerts"
 readme = "README.md"
 license = { file = "LICENSE" }

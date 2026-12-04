@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.1 (2026-12-04)
+- Added interactive EUR / USD currency toggle button in the web UI header.
+- Polished PT-PT accents and green indicator in Telegram notifications.
+- Added live UI screenshot, Mermaid architecture diagram, and .env.example.
+
 ## v1.0.0 (2026-12-03)
 - Seeded live fee trend chart on startup from the 15 most recently mined Bitcoin blocks (mempool.space/api/v1/blocks).
 - Upgraded SVG sparkline with area fill and min / max / 
