@@ -2,6 +2,7 @@
 
 ## Unreleased
 - **Fixed:** a failed Telegram delivery no longer consumes the alert cooldown window; the next background cycle retries.
+- **Fixed (UI):** API errors (`!r.ok`) no longer break the page with an unhandled rejection, and out-of-order `/api/consolidate` responses can no longer overwrite the estimate for the current slider value.
 
 ## v1.1.0 (2026-12-04)
 ### Fixes

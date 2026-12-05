@@ -243,15 +243,33 @@
       }
     }
 
+    let consSeq = 0;
+
+    async function fetchJson(url) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
+      return r.json();
+    }
+
     async function loadConsolidation(inputs) {
-      const r = await fetch(`/api/consolidate?inputs=${inputs}`);
-      lastCons = await r.json();
-      renderAll();
+      const seq = ++consSeq;
+      try {
+        const data = await fetchJson(`/api/consolidate?inputs=${encodeURIComponent(inputs)}`);
+        if (seq !== consSeq) return; // a newer slider value was requested meanwhile
+        lastCons = data;
+        renderAll();
+      } catch (err) {
+        console.warn("Consolidation estimate unavailable:", err);
+      }
     }
 
     async function refresh() {
-      const r = await fetch("/api/fees");
-      lastFees = await r.json();
+      try {
+        lastFees = await fetchJson("/api/fees");
+      } catch (err) {
+        console.warn("Fee refresh failed, keeping last data:", err);
+        return;
+      }
       await loadConsolidation(document.getElementById("inputsRange").value);
     }
 
