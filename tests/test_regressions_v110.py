@@ -372,6 +372,19 @@ def test_alert_cycle_notifies_without_any_http_request(live_env) -> None:
     assert send.call_count == 1
 
 
+def test_failed_telegram_delivery_does_not_consume_cooldown(live_env) -> None:
+    snap = _snapshot(FeeStore(), _upstream()[0])
+    notifier = GreenFeeNotifier()
+    with patch(
+        "btc_fee_light.notifier.send_telegram_message",
+        side_effect=[OSError("Telegram HTTP 502"), None, None],
+    ) as send:
+        assert notifier.maybe_notify(snap) is False  # delivery failed
+        assert notifier.maybe_notify(snap) is True  # retried, not blocked by cooldown
+        assert notifier.maybe_notify(snap) is False  # now inside the cooldown window
+    assert send.call_count == 2
+
+
 def test_lifespan_runs_background_alert_loop(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ALERT_CHECK_INTERVAL_SECONDS", "0.05")
     runs = {"n": 0}

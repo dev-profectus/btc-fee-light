@@ -59,6 +59,8 @@ class GreenFeeNotifier:
         with self._lock:
             if self._last_notified and (now - self._last_notified) < cooldown:
                 return False
+            # Reserve the slot so concurrent callers do not double-send; released on failure.
+            previous = self._last_notified
             self._last_notified = now
 
         msg = (
@@ -73,4 +75,8 @@ class GreenFeeNotifier:
             send_telegram_message(token, chat_id, msg)
             return True
         except (OSError, http.client.HTTPException):
+            # A failed delivery must not consume the cooldown window: retry next cycle.
+            with self._lock:
+                if self._last_notified == now:
+                    self._last_notified = previous
             return False

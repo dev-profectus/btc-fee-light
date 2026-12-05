@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Fixed:** a failed Telegram delivery no longer consumes the alert cooldown window; the next background cycle retries.
+
 ## v1.1.0 (2026-12-04)
 ### Fixes
 - **Dependencies:** upper bounds `fastapi<0.166`, `opentelemetry-api<1.46`, `uvicorn<1.0`. A clean install resolved fastapi 0.165.1 + opentelemetry-api 1.46.0, which broke every request (`TypeError` in `get_logger`).
