@@ -59,7 +59,7 @@ jobs:
       - name: Run compose-guard on Compose template
         run: |
           docker run --rm -v "${{ github.workspace }}:/scan:ro" \
-            ghcr.io/dev-profectus/compose-guard:1.0.0 \
+            ghcr.io/dev-profectus/compose-guard:1.1.0 \
             /scan/docker-compose.example.yml --min-score 100 --fail-on high
 
   container:
