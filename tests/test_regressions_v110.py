@@ -71,13 +71,13 @@ def _snapshot(store: FeeStore, fake_get, *, force: bool = True):
 def test_version_and_dependency_bounds() -> None:
     meta = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     deps = " ".join(meta["project"]["dependencies"])
-    assert meta["project"]["version"] == __version__ == "1.1.0"
+    assert meta["project"]["version"] == __version__ == "1.1.1"
     assert "fastapi>=0.115.0,<0.166" in deps
     assert "opentelemetry-api<1.46" in deps
     assert "uvicorn>=0.32.0,<1.0" in deps
-    assert USER_AGENT == "btc-fee-light/1.1.0"
+    assert USER_AGENT == "btc-fee-light/1.1.1"
     compose = (REPO_ROOT / "docker-compose.example.yml").read_text(encoding="utf-8")
-    assert "ghcr.io/dev-profectus/btc-fee-light:1.1.0" in compose
+    assert "ghcr.io/dev-profectus/btc-fee-light:1.1.1" in compose
 
 
 def test_user_agent_header_is_versioned(monkeypatch: pytest.MonkeyPatch) -> None:
