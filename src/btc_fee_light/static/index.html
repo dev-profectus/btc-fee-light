@@ -43,6 +43,10 @@
     h2 { font-size: 1.05rem; margin-bottom: 12px; }
     .slider-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
     input[type="range"] { flex: 1; min-width: 180px; accent-color: var(--btc); }
+    select {
+      background: #0e1420; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 0.9rem;
+    }
     .pill {
       background: #0e1420; border: 1px solid var(--border); border-radius: 999px;
       padding: 4px 12px; font-weight: 700; font-size: 0.9rem;
@@ -80,7 +84,16 @@
         <input id="inputsRange" type="range" min="2" max="50" value="10" />
         <span id="inputsPill" class="pill">10</span>
       </div>
+      <div class="slider-row">
+        <label id="scriptLabel" for="scriptSel">Tipo de endereço:</label>
+        <select id="scriptSel">
+          <option value="p2wpkh" selected>Native SegWit (bc1q…)</option>
+          <option value="p2tr">Taproot (bc1p…)</option>
+          <option value="p2sh">Nested SegWit (3…)</option>
+        </select>
+      </div>
       <div class="grid3" id="consGrid"></div>
+      <div id="consMeta" class="meta"></div>
       <details style="margin-top:12px;color:var(--muted);font-size:0.88rem;line-height:1.5;">
         <summary id="consWhyBtn" style="cursor:pointer;color:var(--text);font-weight:600;">O que é consolidar? (explicação simples)</summary>
         <p id="consWhyText" style="margin-top:8px;"></p>
@@ -107,6 +120,13 @@
         speedsTitle: "Quanto custa uma transferência normal agora?",
         consTitle: "Calculadora de Consolidação (juntar compras mensais)",
         consLabel: "Número de entradas (UTXOs):",
+        scriptLabel: "Tipo de endereço:",
+        scripts: {
+          p2wpkh: "Native SegWit (bc1q…) — o mais comum",
+          p2tr: "Taproot (bc1p…)",
+          p2sh: "Nested SegWit (começa por 3…)"
+        },
+        consMeta: (vb, n) => `Tamanho estimado: ${vb} vB (${n} entradas → 1 saída)`,
         histTitle: "Tendência recente — últimos blocos (sat/vB)",
         consWhyBtn: "O que é consolidar? (explicação simples)",
         consWhyText: "Imagina a tua carteira como um bolso com moedas: se fazes 12 compras pequenas ao longo do ano, ficas com 12 moedas separadas (UTXOs). Gastá-las juntas num dia caro custa muito mais taxa. Consolidar significa enviar o teu próprio Bitcoin para ti mesmo num dia VERDE, trocando essas 12 moedas por 1 única nota grande limpa.",
@@ -129,6 +149,13 @@
         speedsTitle: "How much does a standard transfer cost right now?",
         consTitle: "UTXO Consolidation Calculator (merge monthly buys)",
         consLabel: "Number of inputs (UTXOs):",
+        scriptLabel: "Address type:",
+        scripts: {
+          p2wpkh: "Native SegWit (bc1q…) — most common",
+          p2tr: "Taproot (bc1p…)",
+          p2sh: "Nested SegWit (starts with 3…)"
+        },
+        consMeta: (vb, n) => `Estimated size: ${vb} vB (${n} inputs → 1 output)`,
         histTitle: "Recent trend — mined blocks (sat/vB)",
         consWhyBtn: "What is consolidation? (plain-language guide)",
         consWhyText: "Think of your wallet like a pocket of coins: 12 monthly buys create 12 separate coins (UTXOs). Spending many small coins together on a busy day costs far more in fees. Consolidating means sending your own Bitcoin to yourself on a GREEN day, merging those 12 small coins into 1 clean bill.",
@@ -211,6 +238,10 @@
       document.getElementById("speedsTitle").textContent = t.speedsTitle;
       document.getElementById("consTitle").textContent = t.consTitle;
       document.getElementById("consLabel").textContent = t.consLabel;
+      document.getElementById("scriptLabel").textContent = t.scriptLabel;
+      for (const opt of document.getElementById("scriptSel").options) {
+        opt.textContent = t.scripts[opt.value];
+      }
       document.getElementById("consWhyBtn").textContent = t.consWhyBtn;
       document.getElementById("consWhyText").textContent = t.consWhyText;
       document.getElementById("histTitle").textContent = t.histTitle;
@@ -240,6 +271,8 @@
       }
       if (lastCons) {
         renderCards("consGrid", lastCons);
+        document.getElementById("consMeta").textContent =
+          t.consMeta(Number(lastCons.vbytes).toLocaleString(), lastCons.inputs);
       }
     }
 
@@ -253,9 +286,11 @@
 
     async function loadConsolidation(inputs) {
       const seq = ++consSeq;
+      const scriptType = document.getElementById("scriptSel").value;
+      const query = `inputs=${encodeURIComponent(inputs)}&script_type=${encodeURIComponent(scriptType)}`;
       try {
-        const data = await fetchJson(`/api/consolidate?inputs=${encodeURIComponent(inputs)}`);
-        if (seq !== consSeq) return; // a newer slider value was requested meanwhile
+        const data = await fetchJson(`/api/consolidate?${query}`);
+        if (seq !== consSeq) return; // a newer slider/script value was requested meanwhile
         lastCons = data;
         renderAll();
       } catch (err) {
@@ -284,6 +319,9 @@
     document.getElementById("inputsRange").addEventListener("input", (e) => {
       document.getElementById("inputsPill").textContent = e.target.value;
       loadConsolidation(e.target.value);
+    });
+    document.getElementById("scriptSel").addEventListener("change", () => {
+      loadConsolidation(document.getElementById("inputsRange").value);
     });
 
     refresh();

@@ -9,7 +9,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -112,13 +112,15 @@ def get_fees() -> dict[str, Any]:
 @app.get("/api/consolidate")
 def consolidate_estimate(
     inputs: int = Query(default=10, ge=2, le=200),
+    script_type: Literal["p2wpkh", "p2tr", "p2sh"] = Query(default="p2wpkh"),
 ) -> dict[str, Any]:
-    """Estimate cost to consolidate N SegWit inputs into 1 clean UTXO."""
+    """Estimate cost to consolidate N inputs (P2WPKH, P2TR or P2SH-P2WPKH) into 1 UTXO."""
     snap = STORE.get_snapshot()
-    vbytes = estimate_consolidation_vbytes(inputs)
+    vbytes = estimate_consolidation_vbytes(inputs, script_type)
     return {
         "inputs": inputs,
         "outputs": 1,
+        "script_type": script_type,
         "vbytes": vbytes,
         "light": snap.light,
         "fast": compute_speed_estimate(

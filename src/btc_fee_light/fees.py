@@ -1,4 +1,4 @@
-"""Bitcoin fee estimator, SegWit vByte calculator, and mempool.space client."""
+"""Bitcoin fee estimator, SegWit/Taproot vByte calculator, and mempool.space client."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import time
 from collections import deque
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal, get_args
 from urllib.parse import urlparse
 
 from btc_fee_light import __version__
@@ -103,9 +103,51 @@ class ValidatedFees:
     btc_usd: float
 
 
-def estimate_consolidation_vbytes(inputs: int) -> int:
-    """Calculate Native SegWit (P2WPKH) vBytes for N inputs -> 1 output."""
-    return math.ceil(10.5 + (inputs * 68) + 31)
+ScriptType = Literal["p2wpkh", "p2tr", "p2sh"]
+SCRIPT_TYPES: tuple[str, ...] = get_args(ScriptType)
+
+# Weight units (WU) per single-key input: 4 x non-witness bytes + witness bytes.
+#   non-witness: outpoint 36 + scriptSig length 1 + scriptSig + nSequence 4
+#   p2wpkh: 41 B (empty scriptSig) + witness 108 (count 1, ECDSA sig 1+72, pubkey 1+33) = 272
+#   p2tr:   41 B (empty scriptSig) + witness 66 (count 1, key-path Schnorr sig 1+64,
+#           SIGHASH_DEFAULT) = 230
+#   p2sh:   P2SH-P2WPKH, 64 B (scriptSig pushes the 22-byte redeem script) + witness 108 = 364
+# ECDSA signatures use the 72-byte worst case (low-S) so fees are never underestimated.
+INPUT_WEIGHT: dict[str, int] = {"p2wpkh": 272, "p2tr": 230, "p2sh": 364}
+# Output bytes: value 8 + scriptPubKey length 1 + scriptPubKey (22 / 34 / 23 bytes).
+OUTPUT_BYTES: dict[str, int] = {"p2wpkh": 31, "p2tr": 43, "p2sh": 32}
+SEGWIT_MARKER_FLAG_WEIGHT = 2
+
+
+def _compact_size_len(count: int) -> int:
+    """Byte length of a Bitcoin CompactSize integer (input/output counts)."""
+    if count < 0xFD:
+        return 1
+    return 3 if count <= 0xFFFF else 5
+
+
+def estimate_tx_vbytes(inputs: int, outputs: int = 1, script_type: str = "p2wpkh") -> int:
+    """Exact virtual size (vBytes) of a single-key transaction where every input and output
+    uses ``script_type``: ceil(weight / 4), BIP141.
+    """
+    if script_type not in INPUT_WEIGHT:
+        raise ValueError(f"Unsupported script type: {script_type!r}")
+    if inputs < 1 or outputs < 1:
+        raise ValueError("A transaction needs at least one input and one output")
+    # nVersion 4 + input count + output count + nLockTime 4
+    base_bytes = 4 + _compact_size_len(inputs) + _compact_size_len(outputs) + 4
+    weight = (
+        4 * base_bytes
+        + SEGWIT_MARKER_FLAG_WEIGHT
+        + inputs * INPUT_WEIGHT[script_type]
+        + 4 * outputs * OUTPUT_BYTES[script_type]
+    )
+    return (weight + 3) // 4
+
+
+def estimate_consolidation_vbytes(inputs: int, script_type: str = "p2wpkh") -> int:
+    """vBytes to consolidate N inputs into 1 output of the same script type."""
+    return estimate_tx_vbytes(inputs, 1, script_type)
 
 
 def _fee_rate(sat_per_vb: float) -> int:
