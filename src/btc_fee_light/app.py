@@ -17,8 +17,10 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from btc_fee_light import __version__
 from btc_fee_light.fees import (
     FeeStore,
+    classify_traffic_light,
     compute_speed_estimate,
     estimate_consolidation_vbytes,
+    estimate_tx_vbytes,
 )
 from btc_fee_light.notifier import GreenFeeNotifier
 
@@ -132,6 +134,48 @@ def consolidate_estimate(
         "economy": compute_speed_estimate(
             snap.economy.sat_per_vb, vbytes, snap.btc_eur, snap.btc_usd
         ).__dict__,
+    }
+
+
+@app.get("/api/v1/estimate")
+def estimate(
+    inputs: int = Query(default=1, ge=1, le=500, description="Number of inputs (UTXOs)."),
+    outputs: int = Query(default=1, ge=1, le=50, description="Number of outputs."),
+    script_type: Literal["p2wpkh", "p2tr", "p2sh"] = Query(
+        default="p2wpkh",
+        description="p2wpkh (Native SegWit), p2tr (Taproot) or p2sh (Nested SegWit P2SH-P2WPKH).",
+    ),
+) -> dict[str, Any]:
+    """Estimate vBytes and fee (sats/EUR/USD) for a custom single-key transaction.
+
+    Uses the cached fee snapshot (never an extra upstream call). Top-level cost fields use
+    the normal (~30 min) rate; ``light`` classifies that cost against the configured
+    thresholds, while ``network_light`` is the overall network traffic light.
+    """
+    snap = STORE.get_snapshot()
+    vbytes = estimate_tx_vbytes(inputs, outputs, script_type)
+    speeds = {
+        name: compute_speed_estimate(tier.sat_per_vb, vbytes, snap.btc_eur, snap.btc_usd)
+        for name, tier in (("fast", snap.fast), ("medium", snap.medium), ("economy", snap.economy))
+    }
+    medium = speeds["medium"]
+    return {
+        "inputs": inputs,
+        "outputs": outputs,
+        "script_type": script_type,
+        "vbytes": vbytes,
+        "sat_per_vb": medium.sat_per_vb,
+        "sats": medium.sats,
+        "eur": medium.eur,
+        "usd": medium.usd,
+        "light": classify_traffic_light(
+            medium.eur,
+            green_max_eur=snap.thresholds_eur["green_max"],
+            yellow_max_eur=snap.thresholds_eur["yellow_max"],
+        ),
+        "network_light": snap.light,
+        "mode": snap.mode,
+        "speeds": {name: est.__dict__ for name, est in speeds.items()},
     }
 
 
