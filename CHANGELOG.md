@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0] - 2026-12-12
+### Added
+- **Consolidation calculator:** Taproot (`P2TR`) and Nested SegWit (`P2SH-P2WPKH`) alongside Native SegWit (`P2WPKH`, default), with a bilingual PT-PT/EN address-type selector in the UI and a `script_type` query parameter on `/api/consolidate`. vBytes are exact BIP141 virtual sizes computed in weight units (`ceil(weight / 4)`), including the 3-byte CompactSize count from 253 inputs/outputs.
+- **`GET /api/v1/estimate`:** custom `inputs` (1–500), `outputs` (1–50) and `script_type` (`p2wpkh` | `p2tr` | `p2sh`) with strict query validation (HTTP 422 on out-of-range or unknown values). Returns vBytes, sats, EUR, USD, the transaction's traffic-light level, the network light, the snapshot mode and per-speed costs, all from the existing fee cache (no extra upstream calls).
+- **Tests:** 67 new cases for exact P2WPKH/P2TR/P2SH vByte math (per-input/per-output deltas, CompactSize boundary) and `/api/v1/estimate` / `/api/consolidate` validation.
+### Changed
+- Version bumped to 1.2.0 (`pyproject.toml`, `__version__`, `/api/health`, `User-Agent`, image `ghcr.io/dev-profectus/btc-fee-light:1.2.0`).
+
 ## [1.1.1] - 2026-12-07
 - **Fixed:** a failed Telegram delivery no longer consumes the alert cooldown window; the next background cycle retries.
 - **Fixed (UI):** API errors (`!r.ok`) no longer break the page with an unhandled rejection, and out-of-order `/api/consolidate` responses can no longer overwrite the estimate for the current slider value.

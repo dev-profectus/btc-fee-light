@@ -33,7 +33,8 @@ Newcomers opening a Bitcoin fee explorer see numbers like `14 sat/vB` and have n
 
 - **100% Read-Only & Zero-Custody:** Never asks for wallets, addresses, xpubs, or keys.
 - **Bilingual UI (`PT-PT` / `EN`):** Self-contained single-page app with strict `Content-Security-Policy` headers.
-- **UTXO Consolidation Calculator:** Interactive slider (`2–200` Native SegWit inputs → 1 output) showing exact vBytes, sats, EUR, and USD.
+- **UTXO Consolidation Calculator:** Interactive slider (`2–200` inputs → 1 output) with an address-type selector — Native SegWit (`P2WPKH`, default), Taproot (`P2TR`) or Nested SegWit (`P2SH-P2WPKH`) — showing exact vBytes, sats, EUR, and USD.
+- **Custom Estimate API (`/api/v1/estimate`):** vBytes, sats, EUR, USD and a traffic-light level for any `1–500` inputs × `1–50` outputs of one script type, served from the cached fee snapshot.
 - **24h Trend Sparkline & Prometheus `/api/metrics`:** Ready for self-hosting behind Caddy / Beszel / Uptime Kuma.
 - **Optional Telegram Green-Light Alerts:** Notifies once per cooldown window when fees drop to green.
 - **Hardened Non-Root Container:** `UID 10001`, `read_only: true`, `cap_drop: ALL`, `100/100` on [`compose-guard`](https://github.com/dev-profectus/compose-guard).
@@ -54,6 +55,18 @@ uvicorn btc_fee_light.app:app --host 127.0.0.1 --port 8000
 ```bash
 docker compose -f docker-compose.example.yml up -d
 ```
+
+### Fee Estimate API
+```bash
+# 10 Taproot inputs -> 2 outputs (strict bounds: inputs 1-500, outputs 1-50; invalid values -> HTTP 422)
+curl "http://127.0.0.1:8000/api/v1/estimate?inputs=10&outputs=2&script_type=p2tr"
+```
+Returns `vbytes` plus `sat_per_vb`, `sats`, `eur`, `usd` at the normal (~30 min) rate, `light` (this transaction's cost against `GREEN_MAX_EUR` / `YELLOW_MAX_EUR`), `network_light`, `mode` and a `speeds` breakdown (`fast` / `medium` / `economy`).
+
+vBytes are exact BIP141 virtual sizes, `ceil(weight / 4)`, for single-key spends:
+- **Inputs:** `P2WPKH` 68 vB, `P2TR` key-path 57.5 vB, `P2SH-P2WPKH` 91 vB. ECDSA signatures use the 72-byte worst case; Taproot uses 64-byte `SIGHASH_DEFAULT` Schnorr signatures.
+- **Outputs:** 31 / 43 / 32 vB.
+- **Fixed overhead:** 10.5 vB, growing by 2 vB once the input or output count reaches 253 (CompactSize).
 
 ### Environment Variables
 | Variable | Default | Description |
