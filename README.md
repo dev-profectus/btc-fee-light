@@ -35,6 +35,7 @@ Newcomers opening a Bitcoin fee explorer see numbers like `14 sat/vB` and have n
 - **Bilingual UI (`PT-PT` / `EN`):** Self-contained single-page app with strict `Content-Security-Policy` headers.
 - **UTXO Consolidation Calculator:** Interactive slider (`2–200` inputs → 1 output) with an address-type selector — Native SegWit (`P2WPKH`, default), Taproot (`P2TR`) or Nested SegWit (`P2SH-P2WPKH`) — showing exact vBytes, sats, EUR, and USD.
 - **Custom Estimate API (`/api/v1/estimate`):** vBytes, sats, EUR, USD and a traffic-light level for any `1–500` inputs × `1–50` outputs of one script type, served from the cached fee snapshot.
+- **Fee History (`/api/v1/history`):** the sparkline samples with min / average / max, also shown under the chart in the selected currency.
 - **24h Trend Sparkline & Prometheus `/api/metrics`:** Ready for self-hosting behind Caddy / Beszel / Uptime Kuma.
 - **Optional Telegram Green-Light Alerts:** Notifies once per cooldown window when fees drop to green.
 - **Hardened Non-Root Container:** `UID 10001`, `read_only: true`, `cap_drop: ALL`, `100/100` on [`compose-guard`](https://github.com/dev-profectus/compose-guard).
@@ -67,6 +68,14 @@ vBytes are exact BIP141 virtual sizes, `ceil(weight / 4)`, for single-key spends
 - **Inputs:** `P2WPKH` 68 vB, `P2TR` key-path 57.5 vB, `P2SH-P2WPKH` 91 vB. ECDSA signatures use the 72-byte worst case; Taproot uses 64-byte `SIGHASH_DEFAULT` Schnorr signatures.
 - **Outputs:** 31 / 43 / 32 vB.
 - **Fixed overhead:** 10.5 vB, growing by 2 vB once the input or output count reaches 253 (CompactSize).
+
+### Fee History API
+```bash
+curl "http://127.0.0.1:8000/api/v1/history"
+```
+Returns `points` (the cached sparkline samples, oldest first), `mode`, `updated_at`, `standard_vbytes` and `stats`: `count`, `min_sat_vb`, `avg_sat_vb`, `max_sat_vb`, `current_vs_avg_pct` (newest sample against the average) and `fiat` (EUR/USD cost of a 141 vB transfer at min, average and max, at the current BTC price).
+
+It only reads the cache and never calls upstream. With no samples, `count` is `0` and the other statistics are `null`. Placeholder `fallback` rates are never recorded. The first samples are median fees of recent blocks; later ones are the recommended fast rate.
 
 ### Environment Variables
 | Variable | Default | Description |

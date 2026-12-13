@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0] - 2026-12-13
+### Added
+- **`GET /api/v1/history`:** cached sparkline samples with `count`, min / average / max sat/vB, `current_vs_avg_pct` and the EUR/USD cost of a 141 vB transfer, with no extra upstream calls.
+- **UI:** bilingual PT-PT/EN min / average / max pill row under the trend chart, following the selected currency.
+- **Tests:** 7 new cases for the history statistics (empty, single and multiple samples), strict JSON and the Content-Security-Policy.
+### Security
+- The page script now lives in `/static/app.js` and `script-src` no longer allows `'unsafe-inline'`.
+### Fixed
+- Placeholder `fallback` rates are no longer recorded in the history, which also stopped the block-based seed from running once upstream recovered.
+### Changed
+- Version bumped to 1.3.0 (`pyproject.toml`, `__version__`, `/api/health`, `User-Agent`, image `ghcr.io/dev-profectus/btc-fee-light:1.3.0`).
+
 ## [1.2.0] - 2026-12-12
 ### Added
 - **Consolidation calculator:** Taproot (`P2TR`) and Nested SegWit (`P2SH-P2WPKH`) alongside Native SegWit (`P2WPKH`, default), with a bilingual PT-PT/EN address-type selector in the UI and a `script_type` query parameter on `/api/consolidate`. vBytes are exact BIP141 virtual sizes computed in weight units (`ceil(weight / 4)`), including the 3-byte CompactSize count from 253 inputs/outputs.
