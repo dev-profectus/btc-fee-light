@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, Query
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
 from btc_fee_light import __version__
 from btc_fee_light.fees import (
@@ -28,11 +28,12 @@ from btc_fee_light.fees import (
 from btc_fee_light.notifier import GreenFeeNotifier
 
 STATIC_INDEX = Path(__file__).parent / "static" / "index.html"
+STATIC_APP_JS = STATIC_INDEX.with_name("app.js")
 LIGHT_CODE = {"green": 0, "yellow": 1, "red": 2}
 CSP_HEADER = (
     "default-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; "
     "img-src 'self' data:; "
     "connect-src 'self'"
 )
@@ -97,6 +98,16 @@ def index() -> HTMLResponse:
             "X-Frame-Options": "DENY",
             "Referrer-Policy": "no-referrer",
         },
+    )
+
+
+@app.get("/static/app.js", include_in_schema=False)
+def app_js() -> FileResponse:
+    """The UI script, served from a file so the CSP needs no 'unsafe-inline' scripts."""
+    return FileResponse(
+        STATIC_APP_JS,
+        media_type="text/javascript; charset=utf-8",
+        headers={"X-Content-Type-Options": "nosniff"},
     )
 
 

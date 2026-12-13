@@ -29,7 +29,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-btc_fee_light = ["static/*.html"]
+btc_fee_light = ["static/*.html", "static/*.js"]
 
 [tool.ruff]
 line-length = 100
