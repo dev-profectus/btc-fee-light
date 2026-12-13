@@ -290,6 +290,45 @@ def _seed_history_from_blocks(base: str, btc_eur: float) -> list[HistorySample]:
     return samples
 
 
+def _standard_fiat(sat_per_vb: float, btc_price: float) -> float:
+    """Fiat cost of a standard 141 vB transfer at ``sat_per_vb``."""
+    return round(sat_per_vb * STANDARD_SEGWIT_VBYTES / SATOSHIS_PER_BTC * btc_price, 2)
+
+
+def summarize_history(
+    history: list[HistorySample], btc_eur: float, btc_usd: float
+) -> dict[str, Any]:
+    """Min/avg/max of the sampled sat/vB rates, plus the cost of a standard transfer at each.
+
+    ``current`` is the newest sample. With no samples, ``count`` is 0 and the rest is None.
+    """
+    if not history:
+        return {
+            "count": 0,
+            "min_sat_vb": None,
+            "avg_sat_vb": None,
+            "max_sat_vb": None,
+            "current_vs_avg_pct": None,
+            "fiat": None,
+        }
+    rates = [sample.fastest_sat_vb for sample in history]
+    low, high, average = min(rates), max(rates), sum(rates) / len(rates)
+    return {
+        "count": len(rates),
+        "min_sat_vb": low,
+        "avg_sat_vb": round(average, 2),
+        "max_sat_vb": high,
+        "current_vs_avg_pct": round((rates[-1] - average) / average * 100, 1),
+        "fiat": {
+            name: {
+                "eur": _standard_fiat(rate, btc_eur),
+                "usd": _standard_fiat(rate, btc_usd),
+            }
+            for name, rate in (("min", low), ("avg", average), ("max", high))
+        },
+    }
+
+
 class FeeStore:
     """Thread-safe cached fee fetcher with single-flight refresh and failure backoff.
 
@@ -343,7 +382,11 @@ class FeeStore:
             fastest_sat_vb=fast.sat_per_vb,
             standard_eur=medium.eur,
         )
-        if not self._history or self._history[-1].timestamp != sample.timestamp:
+        # Fallback rates are placeholders: recording them would skew the history statistics
+        # and block the block-based seed once upstream recovers.
+        if mode != "fallback" and (
+            not self._history or self._history[-1].timestamp != sample.timestamp
+        ):
             self._history.append(sample)
 
         return FeeSnapshot(

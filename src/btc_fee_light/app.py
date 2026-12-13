@@ -8,6 +8,7 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,11 +17,13 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from btc_fee_light import __version__
 from btc_fee_light.fees import (
+    STANDARD_SEGWIT_VBYTES,
     FeeStore,
     classify_traffic_light,
     compute_speed_estimate,
     estimate_consolidation_vbytes,
     estimate_tx_vbytes,
+    summarize_history,
 )
 from btc_fee_light.notifier import GreenFeeNotifier
 
@@ -109,6 +112,25 @@ def get_fees() -> dict[str, Any]:
     """Return current Bitcoin fee traffic light, EUR/USD/sats costs, and 24h history."""
     # Telegram alerts are evaluated by the background task, not on the request path.
     return STORE.get_snapshot().to_dict()
+
+
+@app.get("/api/v1/history")
+def history() -> dict[str, Any]:
+    """Cached sparkline samples with min/avg/max statistics (never calls upstream).
+
+    Empty until the first snapshot exists, and while only placeholder data is available.
+    """
+    snap = STORE.peek()
+    points = snap.history if snap else []
+    return {
+        "mode": snap.mode if snap else "starting",
+        "updated_at": snap.updated_at if snap else None,
+        "standard_vbytes": STANDARD_SEGWIT_VBYTES,
+        "points": [asdict(point) for point in points],
+        "stats": summarize_history(
+            points, snap.btc_eur if snap else 0.0, snap.btc_usd if snap else 0.0
+        ),
+    }
 
 
 @app.get("/api/consolidate")
