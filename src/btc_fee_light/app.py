@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import html
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, Query
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 
 from btc_fee_light import __version__
 from btc_fee_light.fees import (
@@ -30,6 +31,15 @@ from btc_fee_light.notifier import GreenFeeNotifier
 STATIC_INDEX = Path(__file__).parent / "static" / "index.html"
 STATIC_APP_JS = STATIC_INDEX.with_name("app.js")
 LIGHT_CODE = {"green": 0, "yellow": 1, "red": 2}
+LIGHT_BADGE_COLORS = {
+    "green": "#16a34a",
+    "yellow": "#ca8a04",
+    "red": "#dc2626",
+}
+BADGE_LABELS = {
+    "en": "BTC Fees",
+    "pt": "Taxas BTC",
+}
 CSP_HEADER = (
     "default-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
@@ -210,6 +220,60 @@ def estimate(
         "mode": snap.mode,
         "speeds": {name: est.__dict__ for name, est in speeds.items()},
     }
+
+
+@app.get("/api/v1/badge.svg")
+def fee_badge_svg(
+    currency: Literal["eur", "usd"] = Query(default="eur"),
+    lang: Literal["en", "pt"] = Query(default="en"),
+) -> Response:
+    """Return a compact Shields-style SVG traffic-light badge from the cached snapshot."""
+    snap = STORE.get_snapshot()
+    label = BADGE_LABELS[lang]
+    if currency == "usd":
+        price_str = f"${snap.medium.usd:.2f}"
+    else:
+        price_str = f"{snap.medium.eur:.2f} €"
+    value = f"{price_str} · {snap.medium.sat_per_vb} sat/vB"
+    color = LIGHT_BADGE_COLORS.get(snap.light, "#64748b")
+
+    safe_label = html.escape(label)
+    safe_value = html.escape(value)
+    label_width = max(68, len(label) * 7 + 16)
+    value_width = max(112, len(value) * 7 + 18)
+    total_width = label_width + value_width
+    label_x = label_width / 2
+    value_x = label_width + (value_width / 2)
+
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_width}" height="20" '
+        f'role="img" aria-label="{safe_label}: {safe_value}">'
+        f"<title>{safe_label}: {safe_value}</title>"
+        '<linearGradient id="s" x2="0" y2="100%">'
+        '<stop offset="0" stop-color="#bbb" stop-opacity=".1"/>'
+        '<stop offset="1" stop-opacity=".1"/>'
+        "</linearGradient>"
+        f'<clipPath id="r"><rect width="{total_width}" height="20" rx="3" fill="#fff"/></clipPath>'
+        '<g clip-path="url(#r)">'
+        f'<rect width="{label_width}" height="20" fill="#1e293b"/>'
+        f'<rect x="{label_width}" width="{value_width}" height="20" fill="{color}"/>'
+        f'<rect width="{total_width}" height="20" fill="url(#s)"/>'
+        "</g>"
+        '<g fill="#fff" text-anchor="middle" '
+        'font-family="Verdana,Geneva,DejaVu Sans,sans-serif" '
+        'text-rendering="geometricPrecision" font-size="11">'
+        f'<text x="{label_x:.1f}" y="14">{safe_label}</text>'
+        f'<text x="{value_x:.1f}" y="14" font-weight="bold">{safe_value}</text>'
+        "</g></svg>"
+    )
+    return Response(
+        content=svg,
+        media_type="image/svg+xml; charset=utf-8",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.get("/api/metrics", response_class=PlainTextResponse)
