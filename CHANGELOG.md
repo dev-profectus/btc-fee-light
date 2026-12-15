@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.4.0] - 2026-12-15
+### Added
+- **`GET /api/v1/badge.svg`:** Shields-style SVG traffic-light status badge (`?currency=eur|usd&lang=en|pt`) served from the cached fee snapshot (`Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, zero extra upstream calls).
+- **Tests:** unit tests covering default/custom SVG badge rendering, well-formed XML, security headers, and strict parameter validation (HTTP 422).
+### Security
+- Hardened `docker-compose.example.yml` with `cpus: 0.5`, `pids_limit: 128`, and `json-file` log rotation (`10m × 3`), achieving `100/100` on `compose-guard` 1.4.0 (25 CIS/CWE rules).
+- Upgraded Security CI to `ghcr.io/dev-profectus/compose-guard:1.4.0`.
+### Changed
+- Version bumped to 1.4.0 (`pyproject.toml`, `__version__`, `/api/health`, `User-Agent`, image `ghcr.io/dev-profectus/btc-fee-light:1.4.0`).
+
 ## [1.3.0] - 2026-12-13
 ### Added
 - **`GET /api/v1/history`:** cached sparkline samples with `count`, min / average / max sat/vB, `current_vs_avg_pct` and the EUR/USD cost of a 141 vB transfer, with no extra upstream calls.
