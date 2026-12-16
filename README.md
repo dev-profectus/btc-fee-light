@@ -83,7 +83,7 @@ It only reads the cache and never calls upstream. With no samples, `count` is `0
 # Default (EUR, EN) or custom currency/language (?currency=usd&lang=pt)
 curl "http://127.0.0.1:8000/api/v1/badge.svg?currency=eur&lang=en"
 ```
-Returns a self-contained `image/svg+xml` traffic-light badge (`Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`) ready for homelab dashboards or Markdown documentation, using only the cached fee snapshot.
+Returns a self-contained `image/svg+xml` traffic-light badge (`Cache-Control: no-cache`, `ETag` with `304 Not Modified` on a matching `If-None-Match`, `HEAD` supported, `X-Content-Type-Options: nosniff`) ready for homelab dashboards or Markdown documentation, using only the cached fee snapshot.
 
 ### Environment Variables
 | Variable | Default | Description |

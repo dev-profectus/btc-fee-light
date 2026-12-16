@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import html
 import logging
 import os
@@ -13,7 +14,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Header, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 
 from btc_fee_light import __version__
@@ -51,6 +52,14 @@ CSP_HEADER = (
 STORE = FeeStore()
 NOTIFIER = GreenFeeNotifier()
 LOGGER = logging.getLogger("btc_fee_light")
+
+
+def etag_matches(header: str | None, etag: str) -> bool:
+    """True when an If-None-Match header names this ETag (weak comparison, RFC 9110 13.1.2)."""
+    if not header:
+        return False
+    tags = [tag.strip() for tag in header.split(",")]
+    return "*" in tags or etag in (tag.removeprefix("W/") for tag in tags)
 
 
 def run_alert_cycle() -> bool:
@@ -228,6 +237,7 @@ def estimate(
 def fee_badge_svg(
     currency: Literal["eur", "usd"] = Query(default="eur"),
     lang: Literal["en", "pt"] = Query(default="en"),
+    if_none_match: str | None = Header(default=None),
 ) -> Response:
     """Return a compact Shields-style SVG traffic-light badge from the cached snapshot."""
     snap = STORE.get_snapshot()
@@ -268,14 +278,16 @@ def fee_badge_svg(
         f'<text x="{value_x:.1f}" y="14" font-weight="bold">{safe_value}</text>'
         "</g></svg>"
     )
-    return Response(
-        content=svg,
-        media_type="image/svg+xml; charset=utf-8",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    # The tag depends only on the rendered badge, so it changes exactly when the badge does.
+    etag = f'"{hashlib.sha256(svg.encode("utf-8")).hexdigest()[:16]}"'
+    headers = {
+        "Cache-Control": "no-cache",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if etag_matches(if_none_match, etag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=svg, media_type="image/svg+xml; charset=utf-8", headers=headers)
 
 
 @app.get("/api/metrics", response_class=PlainTextResponse)

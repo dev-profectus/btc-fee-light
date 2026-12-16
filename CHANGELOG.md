@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **Conditional badge requests:** `/api/v1/badge.svg` sends a deterministic `ETag` and answers `304 Not Modified` to a matching `If-None-Match`.
 ### Fixed
 - `HEAD` requests to `/api/health` and `/api/v1/badge.svg` return 200 instead of 405, so `curl -I` and HTTP monitors work.
 
