@@ -122,6 +122,7 @@ def app_js() -> FileResponse:
 
 
 @app.get("/api/health")
+@app.head("/api/health", include_in_schema=False)
 def health() -> dict[str, str]:
     """Liveness check for container healthchecks and Uptime Kuma (never calls upstream)."""
     snap = STORE.peek()
@@ -223,6 +224,7 @@ def estimate(
 
 
 @app.get("/api/v1/badge.svg")
+@app.head("/api/v1/badge.svg", include_in_schema=False)
 def fee_badge_svg(
     currency: Literal["eur", "usd"] = Query(default="eur"),
     lang: Literal["en", "pt"] = Query(default="en"),

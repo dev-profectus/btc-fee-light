@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+### Fixed
+- `HEAD` requests to `/api/health` and `/api/v1/badge.svg` return 200 instead of 405, so `curl -I` and HTTP monitors work.
+
 ## [1.4.0] - 2026-12-15
 ### Added
 - **`GET /api/v1/badge.svg`:** Shields-style SVG traffic-light status badge (`?currency=eur|usd&lang=en|pt`) served from the cached fee snapshot (`Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, zero extra upstream calls).
