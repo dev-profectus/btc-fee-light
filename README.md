@@ -85,6 +85,21 @@ curl "http://127.0.0.1:8000/api/v1/badge.svg?currency=eur&lang=en"
 ```
 Returns a self-contained `image/svg+xml` traffic-light badge (`Cache-Control: no-cache`, `ETag` with `304 Not Modified` on a matching `If-None-Match`, `HEAD` supported, `X-Content-Type-Options: nosniff`) ready for homelab dashboards or Markdown documentation, using only the cached fee snapshot.
 
+Embed it in Markdown or HTML (replace the host with your own instance):
+```markdown
+![Bitcoin fee](https://fees.example.com/api/v1/badge.svg?currency=eur&lang=en)
+```
+```html
+<img src="https://fees.example.com/api/v1/badge.svg?currency=usd&lang=pt" alt="Bitcoin fee light" height="20">
+```
+
+`no-cache` lets browsers and proxies keep the badge but makes them revalidate it on every use. The `ETag` is a hash of the rendered SVG, so it changes only when the badge does, and each `currency`/`lang` variant has its own tag. A revalidation that still matches costs a `304` with no body:
+```bash
+URL="http://127.0.0.1:8000/api/v1/badge.svg"
+ETAG=$(curl -sI "$URL" | tr -d '\r' | awk -F': ' 'tolower($1)=="etag" {print $2}')
+curl -s -o /dev/null -w "%{http_code}\n" -H "If-None-Match: $ETAG" "$URL"   # 304 while unchanged
+```
+
 ### Environment Variables
 | Variable | Default | Description |
 | :--- | :--- | :--- |
