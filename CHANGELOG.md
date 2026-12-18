@@ -3,8 +3,17 @@
 ## [Unreleased]
 ### Added
 - **Conditional badge requests:** `/api/v1/badge.svg` sends a deterministic `ETag` and answers `304 Not Modified` to a matching `If-None-Match`.
+### Security
+- Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; JSON and metrics under `/api/` also `Cache-Control: no-store` (errors included). The badge keeps `no-cache` for ETag revalidation.
+- CI: all GitHub Actions are pinned to full commit SHAs (with the version as a comment).
 ### Fixed
+- **Deeply nested or oversized upstream JSON** made every endpoint fail with 500; replies are now read up to 1 MiB and fall back cleanly (an unusable blocks list only skips the history seed).
+- **Absurd upstream values** (fees above 100 000 sat/vB or BTC prices above 100 000 000) were served as `live`, with 300-digit costs and a badge thousands of pixels wide; they now count as broken data.
+- **A slow, dripping upstream** could hold the refresh for hours (the socket timeout only bounds each read); a reply is now abandoned after twice the request timeout.
+- **Invalid `GREEN_MAX_EUR`/`YELLOW_MAX_EUR`** (empty, non-numeric) made every request fail with 500, and `nan`/`inf`/negative values gave a light that is never green; `ALERT_COOLDOWN_SECONDS` and `ALERT_CHECK_INTERVAL_SECONDS` had the same weaknesses. All fall back to their defaults.
 - `HEAD` requests to `/api/health` and `/api/v1/badge.svg` return 200 instead of 405, so `curl -I` and HTTP monitors work.
+### Tests
+- Robustness: nested, oversized and dripping upstream replies, value ceilings, invalid numeric settings, security headers on every route, hostile `If-None-Match` (non-ASCII, binary, 5 000 tags), injected badge parameters and SVG without active content (280 tests in total).
 
 ## [1.4.0] - 2026-12-15
 ### Added
