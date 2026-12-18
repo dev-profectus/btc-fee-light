@@ -27,8 +27,11 @@ UPSTREAM_ERRORS: tuple[type[BaseException], ...] = (
     ValueError,
     TypeError,
     OverflowError,
+    RecursionError,  # deeply nested JSON ("[[[[...") fits in a small reply
     http.client.HTTPException,
 )
+# mempool.space replies are a few KiB (the blocks list ~30 KiB); never read more than this.
+MAX_UPSTREAM_BYTES = 1024 * 1024
 
 
 class UpstreamHTTPError(OSError):
@@ -245,10 +248,12 @@ def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
     try:
         conn.request("GET", path, headers={"User-Agent": USER_AGENT})
         resp = conn.getresponse()
-        body = resp.read().decode("utf-8", errors="replace")
         if resp.status >= 300:
             raise UpstreamHTTPError(resp.status, _parse_retry_after(resp.getheader("Retry-After")))
-        return json.loads(body)
+        body = resp.read(MAX_UPSTREAM_BYTES + 1)
+        if len(body) > MAX_UPSTREAM_BYTES:
+            raise UpstreamDataError(f"Upstream reply larger than {MAX_UPSTREAM_BYTES} bytes")
+        return json.loads(body.decode("utf-8", errors="replace"))
     finally:
         conn.close()
 

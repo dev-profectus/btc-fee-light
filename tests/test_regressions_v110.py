@@ -86,7 +86,7 @@ def test_user_agent_header_is_versioned(monkeypatch: pytest.MonkeyPatch) -> None
     class FakeResp:
         status = 200
 
-        def read(self) -> bytes:
+        def read(self, _size: int = -1) -> bytes:
             return b'{"ok": 1}'
 
         def getheader(self, name: str) -> None:
