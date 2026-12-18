@@ -129,3 +129,44 @@ def test_absurd_block_median_fees_are_skipped_in_the_seed(
     assert client.get("/api/fees").json()["mode"] == "live"
     points = client.get("/api/v1/history").json()["points"]
     assert all(p["fastest_sat_vb"] <= fees.MAX_FEE_RATE_SAT_VB for p in points)
+
+
+def test_dripping_upstream_is_abandoned_at_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One byte per read, each read 'taking' 1 s: the body read stops at 2x the timeout."""
+    clock = [0.0]
+    monkeypatch.setattr(fees.time, "monotonic", lambda: clock[0])
+
+    class Drip:
+        def __init__(self) -> None:
+            self.reads = 0
+
+        def read1(self, _size: int) -> bytes:
+            self.reads += 1
+            clock[0] += 1.0
+            return b" "
+
+    drip = Drip()
+    with pytest.raises(TimeoutError):
+        fees._read_body(drip, deadline=10.0)
+    assert drip.reads <= 11
+
+
+def test_dripping_upstream_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    _serve(monkeypatch, {"recommended": FEES, "prices": PRICES})
+
+    def too_slow(_resp: object, *, deadline: float) -> bytes:
+        raise TimeoutError("Upstream reply too slow")
+
+    monkeypatch.setattr(fees, "_read_body", too_slow)
+    client = TestClient(app)
+    assert client.get("/api/fees").json()["mode"] == "fallback"
+    assert client.get("/api/v1/badge.svg").status_code == 200
+
+
+def test_body_read_stops_after_the_size_cap() -> None:
+    class Endless:
+        def read(self, size: int) -> bytes:
+            return b"x" * size
+
+    body = fees._read_body(Endless(), deadline=float("inf"))
+    assert len(body) == fees.MAX_UPSTREAM_BYTES + 1

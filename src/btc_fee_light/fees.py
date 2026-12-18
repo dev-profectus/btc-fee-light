@@ -261,6 +261,28 @@ def _parse_retry_after(value: str | None) -> float | None:
     return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
+def _read_body(resp: Any, *, deadline: float) -> bytes:
+    """Read at most MAX_UPSTREAM_BYTES + 1 bytes before ``deadline`` (monotonic).
+
+    The socket timeout only bounds each read, so a server dripping one byte every few
+    seconds could otherwise hold the refresh (and every request waiting on it) for hours.
+    """
+    read = getattr(resp, "read1", None)
+    if read is None:  # not an http.client response: one bounded read
+        return bytes(resp.read(MAX_UPSTREAM_BYTES + 1))
+    chunks: list[bytes] = []
+    size = 0
+    while size <= MAX_UPSTREAM_BYTES:
+        if time.monotonic() > deadline:
+            raise TimeoutError("Upstream reply too slow")
+        chunk = read(min(65536, MAX_UPSTREAM_BYTES + 1 - size))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+    return b"".join(chunks)
+
+
 def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
     """Fetch JSON (object or list) via stdlib http.client (avoids urllib B310)."""
     parsed = urlparse(url)
@@ -281,7 +303,7 @@ def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
         resp = conn.getresponse()
         if resp.status >= 300:
             raise UpstreamHTTPError(resp.status, _parse_retry_after(resp.getheader("Retry-After")))
-        body = resp.read(MAX_UPSTREAM_BYTES + 1)
+        body = _read_body(resp, deadline=time.monotonic() + timeout * 2)
         if len(body) > MAX_UPSTREAM_BYTES:
             raise UpstreamDataError(f"Upstream reply larger than {MAX_UPSTREAM_BYTES} bytes")
         return json.loads(body.decode("utf-8", errors="replace"))
