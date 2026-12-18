@@ -1,11 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.5.0] - 2026-12-18
 ### Added
 - **Conditional badge requests:** `/api/v1/badge.svg` sends a deterministic `ETag` and answers `304 Not Modified` to a matching `If-None-Match`.
 ### Security
 - Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; JSON and metrics under `/api/` also `Cache-Control: no-store` (errors included). The badge keeps `no-cache` for ETag revalidation.
 - CI: all GitHub Actions are pinned to full commit SHAs (with the version as a comment).
+- CI scans the Compose template with `compose-guard` 1.5.0 (27 rules, 100/100).
 ### Fixed
 - **Deeply nested or oversized upstream JSON** made every endpoint fail with 500; replies are now read up to 1 MiB and fall back cleanly (an unusable blocks list only skips the history seed).
 - **Absurd upstream values** (fees above 100 000 sat/vB or BTC prices above 100 000 000) were served as `live`, with 300-digit costs and a badge thousands of pixels wide; they now count as broken data.
