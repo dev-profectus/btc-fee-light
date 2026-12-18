@@ -90,3 +90,42 @@ def test_replies_are_read_in_bounded_size(monkeypatch: pytest.MonkeyPatch) -> No
     reads = _serve(monkeypatch, {"recommended": FEES, "prices": PRICES})
     assert TestClient(app).get("/api/fees").json()["mode"] == "live"
     assert reads and all(0 < size <= fees.MAX_UPSTREAM_BYTES + 1 for size in reads)
+
+
+@pytest.mark.parametrize(
+    ("fee_body", "price_body"),
+    [
+        (b'{"fastestFee": 1e308, "halfHourFee": 5, "hourFee": 2}', PRICES),
+        (b'{"fastestFee": 10, "halfHourFee": 100001, "hourFee": 2}', PRICES),
+        (FEES, b'{"EUR": 1e308, "USD": 92000}'),
+        (FEES, b'{"EUR": 85000, "USD": 100000001}'),
+    ],
+    ids=["fee-1e308", "fee-over-ceiling", "eur-1e308", "usd-over-ceiling"],
+)
+def test_absurd_magnitudes_are_not_served_as_live(
+    monkeypatch: pytest.MonkeyPatch, fee_body: bytes, price_body: bytes
+) -> None:
+    _serve(monkeypatch, {"recommended": fee_body, "prices": price_body})
+    client = TestClient(app)
+    assert client.get("/api/fees").json()["mode"] == "fallback"
+    badge = client.get("/api/v1/badge.svg").text
+    width = int(badge.split('width="', 1)[1].split('"', 1)[0])
+    assert width < 400
+
+
+def test_values_at_the_ceilings_are_still_live(monkeypatch: pytest.MonkeyPatch) -> None:
+    ceiling = fees.MAX_FEE_RATE_SAT_VB
+    body = f'{{"fastestFee": {ceiling}, "halfHourFee": 5, "hourFee": 2}}'.encode()
+    _serve(monkeypatch, {"recommended": body, "prices": b'{"EUR": 1e8, "USD": 1e8}'})
+    assert TestClient(app).get("/api/fees").json()["mode"] == "live"
+
+
+def test_absurd_block_median_fees_are_skipped_in_the_seed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    blocks = b'[{"timestamp": 1700000000, "extras": {"medianFee": 1e300}}]'
+    _serve(monkeypatch, {"recommended": FEES, "prices": PRICES, "blocks": blocks})
+    client = TestClient(app)
+    assert client.get("/api/fees").json()["mode"] == "live"
+    points = client.get("/api/v1/history").json()["points"]
+    assert all(p["fastest_sat_vb"] <= fees.MAX_FEE_RATE_SAT_VB for p in points)

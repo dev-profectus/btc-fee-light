@@ -193,7 +193,20 @@ def classify_traffic_light(
     return "red"
 
 
-def _require_number(data: dict[str, Any], key: str, *, minimum: float, strict: bool) -> float:
+# Sanity ceilings: far above anything Bitcoin has seen, far below values that would render
+# 300-digit costs and kilometre-wide badges. Beyond them the reply is treated as broken.
+MAX_FEE_RATE_SAT_VB = 100_000.0
+MAX_BTC_PRICE = 100_000_000.0
+
+
+def _require_number(
+    data: dict[str, Any],
+    key: str,
+    *,
+    minimum: float,
+    strict: bool,
+    maximum: float = math.inf,
+) -> float:
     if key not in data:
         raise UpstreamDataError(f"Missing upstream key: {key}")
     raw = data[key]
@@ -202,9 +215,13 @@ def _require_number(data: dict[str, Any], key: str, *, minimum: float, strict: b
     value = float(raw)
     if not math.isfinite(value):
         raise UpstreamDataError(f"Non-finite upstream value for {key}: {raw!r}")
-    if value < minimum or (strict and value == minimum):
+    if value < minimum or (strict and value == minimum) or value > maximum:
         raise UpstreamDataError(f"Out-of-range upstream value for {key}: {raw!r}")
     return value
+
+
+def _fee_field(data: dict[str, Any], key: str, *, minimum: float) -> float:
+    return _require_number(data, key, minimum=minimum, strict=False, maximum=MAX_FEE_RATE_SAT_VB)
 
 
 def _validate_payload(fees: Any, prices: Any) -> ValidatedFees:
@@ -212,11 +229,11 @@ def _validate_payload(fees: Any, prices: Any) -> ValidatedFees:
     if not isinstance(fees, dict) or not isinstance(prices, dict):
         raise UpstreamDataError("Expected JSON objects for fees and prices")
     return ValidatedFees(
-        fastest=math.ceil(_require_number(fees, "fastestFee", minimum=1.0, strict=False)),
-        half_hour=math.ceil(_require_number(fees, "halfHourFee", minimum=1.0, strict=False)),
-        hour=math.ceil(_require_number(fees, "hourFee", minimum=1.0, strict=False)),
-        btc_eur=_require_number(prices, "EUR", minimum=0.0, strict=True),
-        btc_usd=_require_number(prices, "USD", minimum=0.0, strict=True),
+        fastest=math.ceil(_fee_field(fees, "fastestFee", minimum=1.0)),
+        half_hour=math.ceil(_fee_field(fees, "halfHourFee", minimum=1.0)),
+        hour=math.ceil(_fee_field(fees, "hourFee", minimum=1.0)),
+        btc_eur=_require_number(prices, "EUR", minimum=0.0, strict=True, maximum=MAX_BTC_PRICE),
+        btc_usd=_require_number(prices, "USD", minimum=0.0, strict=True, maximum=MAX_BTC_PRICE),
     )
 
 
@@ -284,7 +301,7 @@ def _seed_history_from_blocks(base: str, btc_eur: float) -> list[HistorySample]:
             continue
         try:
             ts = _require_number(block, "timestamp", minimum=0.0, strict=True)
-            sat_vb = _fee_rate(_require_number(extras, "medianFee", minimum=0.0, strict=False))
+            sat_vb = _fee_rate(_fee_field(extras, "medianFee", minimum=0.0))
             timestamp = datetime.fromtimestamp(int(ts), tz=UTC).isoformat()
         except UPSTREAM_ERRORS:
             continue
