@@ -8,7 +8,7 @@ import os
 import threading
 import time
 
-from btc_fee_light.fees import FeeSnapshot
+from btc_fee_light.fees import FeeSnapshot, env_float
 
 
 def send_telegram_message(token: str, chat_id: str, text: str) -> None:
@@ -54,7 +54,7 @@ class GreenFeeNotifier:
         if not token or not chat_id:
             return False
 
-        cooldown = int(os.getenv("ALERT_COOLDOWN_SECONDS", "14400"))
+        cooldown = env_float("ALERT_COOLDOWN_SECONDS", 14400.0)
         now = time.monotonic()
         with self._lock:
             if self._last_notified and (now - self._last_notified) < cooldown:

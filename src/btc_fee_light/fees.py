@@ -34,6 +34,20 @@ UPSTREAM_ERRORS: tuple[type[BaseException], ...] = (
 MAX_UPSTREAM_BYTES = 1024 * 1024
 
 
+def env_float(name: str, default: float, *, minimum: float = 0.0) -> float:
+    """Read a numeric setting; empty, non-numeric, non-finite or too small means the default.
+
+    A typo in the environment must not turn every request into a 500 (or a NaN threshold
+    into a light that is never green).
+    """
+    raw = os.getenv(name, "").strip()
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        value = default
+    return value if math.isfinite(value) and value >= minimum else default
+
+
 class UpstreamHTTPError(OSError):
     """Non-2xx upstream response, carrying an optional Retry-After hint (seconds)."""
 
@@ -464,8 +478,8 @@ class FeeStore:
 
     def get_snapshot(self, *, force_refresh: bool = False) -> FeeSnapshot:
         mode = os.getenv("FEE_LIGHT_MODE", "live").strip().lower()
-        green_max = float(os.getenv("GREEN_MAX_EUR", "0.50"))
-        yellow_max = float(os.getenv("YELLOW_MAX_EUR", "2.00"))
+        green_max = env_float("GREEN_MAX_EUR", 0.50)
+        yellow_max = env_float("YELLOW_MAX_EUR", 2.00)
 
         with self._lock:
             if not force_refresh and (hit := self._cache_hit(mode, time.monotonic())):

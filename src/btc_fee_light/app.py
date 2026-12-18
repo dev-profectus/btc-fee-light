@@ -7,7 +7,6 @@ import contextlib
 import hashlib
 import html
 import logging
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -23,6 +22,7 @@ from btc_fee_light.fees import (
     FeeStore,
     classify_traffic_light,
     compute_speed_estimate,
+    env_float,
     estimate_consolidation_vbytes,
     estimate_tx_vbytes,
     summarize_history,
@@ -68,11 +68,8 @@ def run_alert_cycle() -> bool:
 
 
 def _alert_interval() -> float:
-    raw = os.getenv("ALERT_CHECK_INTERVAL_SECONDS", "").strip()
-    try:
-        value = float(raw) if raw else STORE.ttl
-    except ValueError:
-        value = STORE.ttl
+    # Infinity would park the alert loop after its first cycle; 0 would spin it.
+    value = env_float("ALERT_CHECK_INTERVAL_SECONDS", STORE.ttl)
     return value if value > 0 else STORE.ttl
 
 
