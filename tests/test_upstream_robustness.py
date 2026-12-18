@@ -11,7 +11,10 @@ from btc_fee_light.app import app
 
 FEES = b'{"fastestFee": 10, "halfHourFee": 5, "hourFee": 2}'
 PRICES = b'{"EUR": 85000, "USD": 92000}'
-DEEP = b'{"a": ' + b"[" * 5000 + b"]" * 5000 + b"}"
+# Deep enough to exhaust the C recursion limit on every platform (Linux allows far more
+# nesting than Windows), and still only ~200 KB, under MAX_UPSTREAM_BYTES.
+DEPTH = 100_000
+DEEP = b'{"a": ' + b"[" * DEPTH + b"]" * DEPTH + b"}"
 ENDPOINTS = (
     "/api/fees",
     "/api/metrics",
@@ -79,7 +82,7 @@ def test_unusable_replies_fall_back(monkeypatch: pytest.MonkeyPatch, replies: di
 
 def test_deep_blocks_list_only_skips_the_history_seed(monkeypatch: pytest.MonkeyPatch) -> None:
     _serve(
-        monkeypatch, {"recommended": FEES, "prices": PRICES, "blocks": b"[" * 5000 + b"]" * 5000}
+        monkeypatch, {"recommended": FEES, "prices": PRICES, "blocks": b"[" * DEPTH + b"]" * DEPTH}
     )
     client = TestClient(app)
     assert client.get("/api/fees").json()["mode"] == "live"
