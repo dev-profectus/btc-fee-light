@@ -7,13 +7,13 @@ import contextlib
 import hashlib
 import html
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, Header, Query
+from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 
 from btc_fee_light import __version__
@@ -100,6 +100,28 @@ app = FastAPI(
     description="Zero-jargon Bitcoin network fee traffic light in EUR/USD/sats.",
     lifespan=lifespan,
 )
+
+
+# Every response (errors included). Routes that set their own value keep it.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+# JSON and metrics are rebuilt from the cached snapshot on each call; the badge keeps its
+# own "no-cache" so dashboards can revalidate it with its ETag.
+API_HEADERS = {"Cache-Control": "no-store"}
+
+
+@app.middleware("http")
+async def _security_headers(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    extra = API_HEADERS if request.url.path.startswith("/api/") else {}
+    for name, value in {**SECURITY_HEADERS, **extra}.items():
+        response.headers.setdefault(name, value)
+    return response
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
