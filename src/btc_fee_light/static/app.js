@@ -1,6 +1,7 @@
 const I18N = {
   pt: {
     toggle: "EN",
+    noData: ["Sem dados das taxas", "O serviço de taxas ainda não respondeu. Nada aqui é um preço real; tentamos de novo dentro de um minuto."],
     speedsTitle: "Quanto custa uma transferência normal agora?",
     consTitle: "Calculadora de Consolidação (juntar compras mensais)",
     consLabel: "Número de entradas (UTXOs):",
@@ -32,6 +33,7 @@ const I18N = {
   },
   en: {
     toggle: "PT-PT",
+    noData: ["No fee data", "The fee service has not answered yet. Nothing here is a real price; retrying within a minute."],
     speedsTitle: "How much does a standard transfer cost right now?",
     consTitle: "UTXO Consolidation Calculator (merge monthly buys)",
     consLabel: "Number of inputs (UTXOs):",
@@ -167,7 +169,19 @@ function renderAll() {
   });
   document.getElementById("tipsBox").innerHTML = tips.map(x => `<p>${x}</p>`).join("");
 
-  if (lastFees) {
+  if (lastFees && lastFees.mode === "fallback") {
+    // Placeholder rates: showing them would read as "cheap right now".
+    document.getElementById("lamp").className = "lamp off";
+    const [h, s] = t.noData;
+    document.getElementById("headline").textContent = h;
+    document.getElementById("subline").textContent = s;
+    for (const id of ["meta", "speedsGrid", "consGrid", "consMeta"]) {
+      const el = document.getElementById(id);
+      el.textContent = "";
+      el.innerHTML = "";
+    }
+    renderSparkline(lastFees.history);
+  } else if (lastFees) {
     const lamp = document.getElementById("lamp");
     lamp.className = "lamp " + lastFees.light;
     const [h, s] = t.lights[lastFees.light] || t.lights.yellow;
@@ -180,7 +194,7 @@ function renderAll() {
     renderSparkline(lastFees.history);
   }
   renderStats(lastHistory);
-  if (lastCons) {
+  if (lastCons && lastFees?.mode !== "fallback") {
     renderCards("consGrid", lastCons);
     document.getElementById("consMeta").textContent =
       t.consMeta(Number(lastCons.vbytes).toLocaleString(), lastCons.inputs);
