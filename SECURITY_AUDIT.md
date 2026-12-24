@@ -3,7 +3,7 @@
 Internal red-team review of the API, the upstream client, the cache, the badge and the page, starting from version 1.6.0. It looked for
 server-side request forgery, injection in the SVG and the page, memory and time exhaustion, and race conditions.
 
-**Versions up to and including 1.6.0 are affected by the finding below.** It is fixed on `main` and will be part of the next release,
+**Versions up to and including 1.6.0 are affected by the finding below.** It is fixed in 1.6.1,
 with tests that fail without the fix (`tests/test_security_audit.py`).
 
 | Id | Severity | Finding | Fix |

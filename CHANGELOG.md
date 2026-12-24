@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.6.1] - 2026-12-24
 ### Security
 - **F1** in [SECURITY_AUDIT.md](SECURITY_AUDIT.md): the time limit of a request to the fee server now covers the whole reply. A server that sent its headers slowly could hold the refresh without limit. `/api/health` no longer waits for requests that are waiting for the first fees.
 
