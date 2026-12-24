@@ -154,8 +154,11 @@ def app_js() -> FileResponse:
 
 @app.get("/api/health")
 @app.head("/api/health", include_in_schema=False)
-def health() -> dict[str, str]:
-    """Liveness check for container healthchecks and Uptime Kuma (never calls upstream)."""
+async def health() -> dict[str, str]:
+    """Liveness check for container healthchecks and Uptime Kuma (never calls upstream).
+
+    A coroutine, so that it needs none of the threads that requests for fees may be holding.
+    """
     snap = STORE.peek()
     return {"status": "ok", "version": __version__, "mode": snap.mode if snap else "starting"}
 

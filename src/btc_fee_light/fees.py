@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import math
 import os
+import socket
 import threading
 import time
 from collections import deque
@@ -283,6 +285,27 @@ def _read_body(resp: Any, *, deadline: float) -> bytes:
     return b"".join(chunks)
 
 
+def _hang_up_at(deadline: float, sock: socket.socket | None) -> threading.Timer | None:
+    """End the connection at ``deadline`` (monotonic), whatever is being read by then.
+
+    http.client reads the status line, the headers and the chunk sizes in calls of its own,
+    where only the timeout of each read applies. Once the socket is shut down they see the end
+    of the stream and fail like any other broken reply.
+    """
+    if sock is None:
+        return None
+
+    def hang_up() -> None:
+        with contextlib.suppress(OSError):  # already closed
+            # Not SSLSocket.shutdown(), which drops the TLS state the reader is using.
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+
+    alarm = threading.Timer(max(0.0, deadline - time.monotonic()), hang_up)
+    alarm.daemon = True
+    alarm.start()
+    return alarm
+
+
 def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
     """Fetch JSON (object or list) via stdlib http.client (avoids urllib B310)."""
     parsed = urlparse(url)
@@ -298,16 +321,21 @@ def _http_get_json_any(url: str, timeout: float = 5.0) -> Any:
         http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
     )
     conn = conn_cls(parsed.hostname, port, timeout=timeout)
+    deadline = time.monotonic() + timeout * 2
+    alarm: threading.Timer | None = None
     try:
         conn.request("GET", path, headers={"User-Agent": USER_AGENT})
+        alarm = _hang_up_at(deadline, getattr(conn, "sock", None))
         resp = conn.getresponse()
         if resp.status >= 300:
             raise UpstreamHTTPError(resp.status, _parse_retry_after(resp.getheader("Retry-After")))
-        body = _read_body(resp, deadline=time.monotonic() + timeout * 2)
+        body = _read_body(resp, deadline=deadline)
         if len(body) > MAX_UPSTREAM_BYTES:
             raise UpstreamDataError(f"Upstream reply larger than {MAX_UPSTREAM_BYTES} bytes")
         return json.loads(body.decode("utf-8", errors="replace"))
     finally:
+        if alarm is not None:
+            alarm.cancel()
         conn.close()
 
 
