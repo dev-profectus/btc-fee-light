@@ -41,6 +41,9 @@ BADGE_LABELS = {
     "en": "BTC Fees",
     "pt": "Taxas BTC",
 }
+# "fallback" holds fixed placeholder rates, which would read as a green light.
+NO_DATA_VALUES = {"en": "unavailable", "pt": "indisponível"}
+NO_DATA_COLOR = "#64748b"
 CSP_HEADER = (
     "default-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
@@ -266,7 +269,9 @@ def fee_badge_svg(
     else:
         price_str = f"{snap.medium.eur:.2f} €"
     value = f"{price_str} · {snap.medium.sat_per_vb} sat/vB"
-    color = LIGHT_BADGE_COLORS.get(snap.light, "#64748b")
+    color = LIGHT_BADGE_COLORS.get(snap.light, NO_DATA_COLOR)
+    if snap.mode == "fallback":
+        value, color = NO_DATA_VALUES[lang], NO_DATA_COLOR
 
     safe_label = html.escape(label)
     safe_value = html.escape(value)

@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- **The badge was green with invented fees** when mempool.space had not answered since start-up: it now reads `unavailable` in grey.
 
 ## [1.5.0] - 2026-12-18
 ### Added
