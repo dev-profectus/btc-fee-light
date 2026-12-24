@@ -3,6 +3,7 @@
 ## [Unreleased]
 ### Fixed
 - **The page showed a green light and "cheap right now"** in the same situation; it now says there is no fee data and hides the placeholder prices.
+- **A failed refresh left the page unchanged** with no sign the figures were old (or blank on the first load); it now says the server is unreachable.
 - **The badge was green with invented fees** when mempool.space had not answered since start-up: it now reads `unavailable` in grey.
 
 ## [1.5.0] - 2026-12-18

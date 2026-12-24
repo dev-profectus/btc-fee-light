@@ -1,6 +1,7 @@
 const I18N = {
   pt: {
     toggle: "EN",
+    offline: "sem ligação ao servidor, valores não atualizados",
     noData: ["Sem dados das taxas", "O serviço de taxas ainda não respondeu. Nada aqui é um preço real; tentamos de novo dentro de um minuto."],
     speedsTitle: "Quanto custa uma transferência normal agora?",
     consTitle: "Calculadora de Consolidação (juntar compras mensais)",
@@ -33,6 +34,7 @@ const I18N = {
   },
   en: {
     toggle: "PT-PT",
+    offline: "server unreachable, figures not updated",
     noData: ["No fee data", "The fee service has not answered yet. Nothing here is a real price; retrying within a minute."],
     speedsTitle: "How much does a standard transfer cost right now?",
     consTitle: "UTXO Consolidation Calculator (merge monthly buys)",
@@ -68,6 +70,7 @@ const I18N = {
 let lang = "pt";
 let currency = "eur";
 let lastFees = null;
+let offline = false;
 let lastCons = null;
 let lastHistory = null;
 
@@ -193,6 +196,12 @@ function renderAll() {
     renderCards("speedsGrid", lastFees);
     renderSparkline(lastFees.history);
   }
+  if (offline) {
+    const meta = document.getElementById("meta");
+    meta.textContent = [lastFees && lastFees.mode !== "fallback" ? meta.textContent : "", t.offline]
+      .filter(Boolean)
+      .join(" · ");
+  }
   renderStats(lastHistory);
   if (lastCons && lastFees?.mode !== "fallback") {
     renderCards("consGrid", lastCons);
@@ -228,8 +237,11 @@ async function refresh() {
     lastFees = await fetchJson("/api/fees");
   } catch (err) {
     console.warn("Fee refresh failed, keeping last data:", err);
+    offline = true;
+    renderAll();
     return;
   }
+  offline = false;
   try {
     lastHistory = await fetchJson("/api/v1/history");
   } catch (err) {

@@ -53,3 +53,17 @@ def test_live_fees_replace_the_no_data_state() -> None:
 
     assert page["lamp"] == "lamp green"
     assert page["speedsGrid"] and page["consGrid"]
+
+
+def test_a_failed_refresh_is_said_until_one_works() -> None:
+    _, failed, back = _show(LIVE, None, LIVE)
+
+    assert failed["lamp"] == "lamp green"  # the last reply stays on screen
+    assert "sem ligação" in failed["meta"]
+    assert "sem ligação" not in back["meta"]
+
+
+def test_a_first_load_that_fails_is_not_left_blank() -> None:
+    [page] = _show(None)
+
+    assert "sem ligação" in page["meta"]
