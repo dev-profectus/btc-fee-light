@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.6.0] - 2026-12-24
+### Changed
+- CI scans the Compose template with `compose-guard` 1.6.0 (33 rules).
 ### Fixed
 - **The page showed a green light and "cheap right now"** in the same situation; it now says there is no fee data and hides the placeholder prices.
 - **A failed refresh left the page unchanged** with no sign the figures were old (or blank on the first load); it now says the server is unreachable.
