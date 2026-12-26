@@ -3,6 +3,8 @@
 ## [Unreleased]
 ### Added
 - `GET /api/history`: the fee trend (`rising`, `falling`, `stable`, or `null` without data) and the newest samples (`limit`, 1–144, default 30), from the in-memory buffer, with the same security headers as the rest of `/api/`. The block-based seed (median rates) is never compared with live samples (fastest rates).
+### Fixed
+- The README and the `/api/fees` description promised 24 hours of history; the buffer holds 144 samples, about 2.4 hours at the default refresh.
 
 ## [1.6.1] - 2026-12-24
 ### Security

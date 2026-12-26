@@ -167,7 +167,7 @@ async def health() -> dict[str, str]:
 
 @app.get("/api/fees")
 def get_fees() -> dict[str, Any]:
-    """Return current Bitcoin fee traffic light, EUR/USD/sats costs, and 24h history."""
+    """Return current Bitcoin fee traffic light, EUR/USD/sats costs, and recent history."""
     # Telegram alerts are evaluated by the background task, not on the request path.
     return STORE.get_snapshot().to_dict()
 

@@ -38,7 +38,7 @@ Newcomers opening a Bitcoin fee explorer see numbers like `14 sat/vB` and have n
 - **Fee History (`/api/v1/history`):** the sparkline samples with min / average / max, also shown under the chart in the selected currency.
 - **Fee Trend (`/api/history`):** `rising`, `falling` or `stable`, comparing the newer and older half of the last 30 samples (at least 1 sat/vB and 10%), with the newest samples (`?limit=1–144`, default 30). `null` until there are two samples or while only placeholder data exists. Samples live in memory (at most 144) and are lost on restart; no upstream call.
 - **Embeddable SVG Badge (`/api/v1/badge.svg`):** Shields-style traffic-light status badge (`?currency=eur|usd&lang=en|pt`) served from the cached snapshot with zero extra upstream calls.
-- **24h Trend Sparkline & Prometheus `/api/metrics`:** Ready for self-hosting behind Caddy / Beszel / Uptime Kuma.
+- **Trend Sparkline & Prometheus `/api/metrics`:** The last 144 samples, about 2.4 hours at the default 60-second refresh. Ready for self-hosting behind Caddy / Beszel / Uptime Kuma.
 - **Optional Telegram Green-Light Alerts:** Notifies once per cooldown window when fees drop to green.
 - **Hardened Non-Root Container:** `UID 10001`, `read_only: true`, `cap_drop: ALL`, `100/100` on [`compose-guard`](https://github.com/dev-profectus/compose-guard).
 
