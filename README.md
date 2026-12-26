@@ -36,6 +36,7 @@ Newcomers opening a Bitcoin fee explorer see numbers like `14 sat/vB` and have n
 - **UTXO Consolidation Calculator:** Interactive slider (`2–200` inputs → 1 output) with an address-type selector — Native SegWit (`P2WPKH`, default), Taproot (`P2TR`) or Nested SegWit (`P2SH-P2WPKH`) — showing exact vBytes, sats, EUR, and USD.
 - **Custom Estimate API (`/api/v1/estimate`):** vBytes, sats, EUR, USD and a traffic-light level for any `1–500` inputs × `1–50` outputs of one script type, served from the cached fee snapshot.
 - **Fee History (`/api/v1/history`):** the sparkline samples with min / average / max, also shown under the chart in the selected currency.
+- **Fee Trend (`/api/history`):** `rising`, `falling` or `stable`, comparing the newer and older half of the last 30 samples (at least 1 sat/vB and 10%), with the newest samples (`?limit=1–144`, default 30). `null` until there are two samples or while only placeholder data exists. Samples live in memory (at most 144) and are lost on restart; no upstream call.
 - **Embeddable SVG Badge (`/api/v1/badge.svg`):** Shields-style traffic-light status badge (`?currency=eur|usd&lang=en|pt`) served from the cached snapshot with zero extra upstream calls.
 - **24h Trend Sparkline & Prometheus `/api/metrics`:** Ready for self-hosting behind Caddy / Beszel / Uptime Kuma.
 - **Optional Telegram Green-Light Alerts:** Notifies once per cooldown window when fees drop to green.
@@ -73,6 +74,7 @@ vBytes are exact BIP141 virtual sizes, `ceil(weight / 4)`, for single-key spends
 ### Fee History API
 ```bash
 curl "http://127.0.0.1:8000/api/v1/history"
+curl "http://127.0.0.1:8000/api/history?limit=10"
 ```
 Returns `points` (the cached sparkline samples, oldest first), `mode`, `updated_at`, `standard_vbytes` and `stats`: `count`, `min_sat_vb`, `avg_sat_vb`, `max_sat_vb`, `current_vs_avg_pct` (newest sample against the average) and `fiat` (EUR/USD cost of a 141 vB transfer at min, average and max, at the current BTC price).
 
