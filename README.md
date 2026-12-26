@@ -74,11 +74,16 @@ vBytes are exact BIP141 virtual sizes, `ceil(weight / 4)`, for single-key spends
 ### Fee History API
 ```bash
 curl "http://127.0.0.1:8000/api/v1/history"
-curl "http://127.0.0.1:8000/api/history?limit=10"
 ```
 Returns `points` (the cached sparkline samples, oldest first), `mode`, `updated_at`, `standard_vbytes` and `stats`: `count`, `min_sat_vb`, `avg_sat_vb`, `max_sat_vb`, `current_vs_avg_pct` (newest sample against the average) and `fiat` (EUR/USD cost of a 141 vB transfer at min, average and max, at the current BTC price).
 
 It only reads the cache and never calls upstream. With no samples, `count` is `0` and the other statistics are `null`. Placeholder `fallback` rates are never recorded. The first samples are median fees of recent blocks; later ones are the recommended fast rate.
+
+For the trend alone, with the newest samples:
+```bash
+curl "http://127.0.0.1:8000/api/history?limit=10"
+```
+It returns `trend`, `mode`, `updated_at` and `samples` (oldest first).
 
 ### Embeddable SVG Badge
 ```bash
