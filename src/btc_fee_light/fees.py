@@ -415,6 +415,34 @@ def summarize_history(
     }
 
 
+# The trend looks at this many samples: about half an hour at the default cache TTL.
+TREND_WINDOW = 30
+# Smaller moves are noise: the change must reach 1 sat/vB and this share of the older average.
+TREND_MIN_SHARE = 0.10
+Trend = Literal["rising", "falling", "stable"]
+
+
+def fee_trend(history: list[HistorySample], seeded: frozenset[str]) -> Trend | None:
+    """Compare the newer half of the recent samples with the older half.
+
+    ``seeded`` holds the timestamps taken from mined blocks. Those are median rates and the
+    live samples are fastest rates, so the two are never compared with each other: the seed
+    is used only until there are two live samples. None when there is nothing to compare.
+    """
+    series = [s for s in history if s.timestamp not in seeded]
+    if len(series) < 2:
+        series = [s for s in history if s.timestamp in seeded]
+    rates = [s.fastest_sat_vb for s in series[-TREND_WINDOW:]]
+    if len(rates) < 2:
+        return None
+    half = len(rates) // 2
+    older = sum(rates[:half]) / half
+    change = sum(rates[half:]) / (len(rates) - half) - older
+    if abs(change) < max(1.0, older * TREND_MIN_SHARE):
+        return "stable"
+    return "rising" if change > 0 else "falling"
+
+
 class FeeStore:
     """Thread-safe cached fee fetcher with single-flight refresh and failure backoff.
 
@@ -431,6 +459,7 @@ class FeeStore:
         self._next_fetch_at: float = 0.0
         self._cached: FeeSnapshot | None = None
         self._history: deque[HistorySample] = deque(maxlen=144)
+        self._seeded: frozenset[str] = frozenset()  # timestamps of the block-based seed
 
     @property
     def ttl(self) -> float:
@@ -440,6 +469,12 @@ class FeeStore:
         """Return the cached snapshot without ever contacting upstream."""
         with self._lock:
             return self._cached
+
+    def history_view(self) -> tuple[FeeSnapshot | None, list[HistorySample], frozenset[str]]:
+        """Cached snapshot, a copy of its samples and the seeded timestamps, taken together."""
+        with self._lock:
+            history = list(self._cached.history) if self._cached else []
+            return self._cached, history, self._seeded
 
     def _build_snapshot(
         self,
@@ -600,6 +635,7 @@ class FeeStore:
             else:
                 if not self._history:
                     self._history.extend(seed)
+                    self._seeded = frozenset(sample.timestamp for sample in seed)
                 snap = self._build_snapshot(
                     mode="live",
                     fastest=data.fastest,
