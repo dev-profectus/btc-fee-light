@@ -20,11 +20,13 @@ from btc_fee_light import __version__
 from btc_fee_light.fees import (
     STANDARD_SEGWIT_VBYTES,
     FeeStore,
+    HistorySample,
     classify_traffic_light,
     compute_speed_estimate,
     env_float,
     estimate_consolidation_vbytes,
     estimate_tx_vbytes,
+    fee_trend,
     summarize_history,
 )
 from btc_fee_light.notifier import GreenFeeNotifier
@@ -186,6 +188,25 @@ def history() -> dict[str, Any]:
         "stats": summarize_history(
             points, snap.btc_eur if snap else 0.0, snap.btc_usd if snap else 0.0
         ),
+    }
+
+
+@app.get("/api/history")
+def recent_history(limit: int = Query(default=30, ge=1, le=144)) -> dict[str, Any]:
+    """Fee trend and the newest samples (never calls upstream).
+
+    ``trend`` compares the newer and older half of the recent samples, whatever ``limit`` is;
+    it is None until there are two, and while only placeholder data is available.
+    """
+    snap, samples, seeded = STORE.history_view()
+    if snap is None or snap.mode == "fallback":
+        samples = []
+    recent: list[HistorySample] = samples[-limit:]
+    return {
+        "mode": snap.mode if snap else "starting",
+        "updated_at": snap.updated_at if snap else None,
+        "trend": fee_trend(samples, seeded),
+        "samples": [asdict(sample) for sample in recent],
     }
 
 
