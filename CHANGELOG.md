@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-27
+### Changed
+- Tests for the fee history with no samples, flat and extreme fees and concurrent reads. The code that runs is the same as in 1.7.0.
+
 ## [1.7.0] - 2026-12-26
 ### Added
 - `GET /api/history`: the fee trend (`rising`, `falling`, `stable`, or `null` without data) and the newest samples (`limit`, 1–144, default 30), from the in-memory buffer, with the same security headers as the rest of `/api/`. The block-based seed (median rates) is never compared with live samples (fastest rates).
