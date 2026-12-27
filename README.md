@@ -125,3 +125,10 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "If-None-Match: $ETAG" "$URL"   # 30
 | `TELEGRAM_CHAT_ID` | *(empty)* | Optional Telegram chat ID |
 | `ALERT_COOLDOWN_SECONDS` | `14400` | Minimum interval between Telegram notifications (4h) |
 | `ALERT_CHECK_INTERVAL_SECONDS` | `60` | Background task interval to refresh fees and evaluate alerts (only fresh `live` data can alert) |
+| `BTC_ALERT_THRESHOLD_SAT_VB` | *(empty)* | Opt-in: alert while the normal (~30 min) rate is below this many sat/vB. Empty, `0` or invalid keeps it off |
+| `BTC_ALERT_WEBHOOK_URL` | *(empty)* | `http(s)` URL that receives the threshold alert as a JSON `POST`. Treat it as a secret |
+
+### Threshold Alerts
+Set `BTC_ALERT_THRESHOLD_SAT_VB` and at least one channel: `BTC_ALERT_WEBHOOK_URL`, or the two Telegram variables. While a threshold is set it **replaces** the green-light condition for Telegram, so you do not get both. The webhook body has `event` (`fee_below_threshold`), `threshold_sat_vb`, `fast_sat_vb`, `medium_sat_vb`, `economy_sat_vb`, `updated_at` and `text`.
+
+At most one alert per `ALERT_COOLDOWN_SECONDS`; it is delivered if any channel answers 2xx, and if none does the next cycle retries. Requests time out after 5 seconds, redirects are not followed, and the log names only the channel and the kind of failure, never a URL or token. The cooldown is kept in memory, so a restart can alert again.

@@ -69,7 +69,7 @@ def etag_matches(header: str | None, etag: str) -> bool:
 
 
 def run_alert_cycle() -> bool:
-    """Refresh fees and evaluate the Telegram alert once (blocking; run in a thread)."""
+    """Refresh fees and evaluate the alerts once (blocking; run in a thread)."""
     return NOTIFIER.maybe_notify(STORE.get_snapshot())
 
 
