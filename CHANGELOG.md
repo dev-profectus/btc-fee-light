@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.8.0] - 2026-12-27
 ### Added
 - `GET /api/estimate`: vBytes and sats/EUR/USD of a typical `segwit`, `taproot` or `legacy` (P2PKH) transaction at the three cached rates, with a matching section on the page.
 - Opt-in threshold alert: `BTC_ALERT_THRESHOLD_SAT_VB` alerts while the normal rate is below it, by `BTC_ALERT_WEBHOOK_URL` and/or Telegram. While set, it replaces the green-light condition for Telegram.
