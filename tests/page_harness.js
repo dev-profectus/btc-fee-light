@@ -38,7 +38,7 @@ const context = {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 const shown = () =>
   Object.fromEntries(
-    ["lamp", "headline", "meta", "speedsGrid", "consGrid"].map((id) => [
+    ["lamp", "headline", "meta", "speedsGrid", "estGrid", "consGrid"].map((id) => [
       id,
       id === "lamp" ? page[id]?.className : page[id]?.textContent || page[id]?.innerHTML || "",
     ]),

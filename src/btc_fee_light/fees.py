@@ -169,6 +169,26 @@ def estimate_consolidation_vbytes(inputs: int, script_type: str = "p2wpkh") -> i
     return estimate_tx_vbytes(inputs, 1, script_type)
 
 
+# Transaction types of GET /api/estimate. 'legacy' (P2PKH) carries no witness, so it is sized
+# apart from the script types above: input = outpoint 36 + length 1 + scriptSig 107 (sig push
+# 1+72, pubkey push 1+33) + nSequence 4; output = value 8 + length 1 + scriptPubKey 25.
+_WITNESS_TX_SCRIPTS: dict[str, str] = {"segwit": "p2wpkh", "taproot": "p2tr"}
+LEGACY_INPUT_BYTES = 148
+LEGACY_OUTPUT_BYTES = 34
+
+
+def estimate_typed_vbytes(tx_type: str, inputs: int, outputs: int) -> int:
+    """vBytes of a single-key P2WPKH ('segwit'), P2TR ('taproot') or P2PKH ('legacy') spend."""
+    if tx_type in _WITNESS_TX_SCRIPTS:
+        return estimate_tx_vbytes(inputs, outputs, _WITNESS_TX_SCRIPTS[tx_type])
+    if tx_type != "legacy":
+        raise ValueError(f"Unsupported transaction type: {tx_type!r}")
+    if inputs < 1 or outputs < 1:
+        raise ValueError("A transaction needs at least one input and one output")
+    base = 4 + _compact_size_len(inputs) + _compact_size_len(outputs) + 4
+    return base + inputs * LEGACY_INPUT_BYTES + outputs * LEGACY_OUTPUT_BYTES
+
+
 def _fee_rate(sat_per_vb: float) -> int:
     """Round a fee rate UP to whole sat/vB (never underestimate), minimum 1."""
     value = float(sat_per_vb)

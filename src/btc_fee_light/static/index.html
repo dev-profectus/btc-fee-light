@@ -44,7 +44,7 @@
     h2 { font-size: 1.05rem; margin-bottom: 12px; }
     .slider-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
     input[type="range"] { flex: 1; min-width: 180px; accent-color: var(--btc); }
-    select {
+    select, input[type="number"] {
       background: #0e1420; color: var(--text); border: 1px solid var(--border);
       border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 0.9rem;
     }
@@ -79,6 +79,24 @@
     <section class="card">
       <h2 id="speedsTitle">Quanto custa uma transferência normal agora?</h2>
       <div class="grid3" id="speedsGrid"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="estTitle">Quanto custa a minha transação?</h2>
+      <div class="slider-row">
+        <label id="estTypeLabel" for="estType">Tipo:</label>
+        <select id="estType">
+          <option value="segwit" selected>SegWit (bc1q…)</option>
+          <option value="taproot">Taproot (bc1p…)</option>
+          <option value="legacy">Legacy (1…)</option>
+        </select>
+        <label id="estInputsLabel" for="estInputs">Entradas:</label>
+        <input id="estInputs" type="number" min="1" max="500" step="1" value="1" />
+        <label id="estOutputsLabel" for="estOutputs">Saídas:</label>
+        <input id="estOutputs" type="number" min="1" max="50" step="1" value="2" />
+      </div>
+      <div class="grid3" id="estGrid"></div>
+      <div id="estMeta" class="meta"></div>
     </section>
 
     <section class="card">

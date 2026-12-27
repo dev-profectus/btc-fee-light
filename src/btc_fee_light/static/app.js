@@ -4,6 +4,15 @@ const I18N = {
     offline: "sem ligação ao servidor, valores não atualizados",
     noData: ["Sem dados das taxas", "O serviço de taxas ainda não respondeu. Nada aqui é um preço real; tentamos de novo dentro de um minuto."],
     speedsTitle: "Quanto custa uma transferência normal agora?",
+    est: {
+      title: "Quanto custa a minha transação?",
+      type: "Tipo:",
+      inputs: "Entradas:",
+      outputs: "Saídas:",
+      types: { segwit: "SegWit (bc1q…)", taproot: "Taproot (bc1p…)", legacy: "Legacy (começa por 1…)" },
+      meta: (vb) => `Tamanho estimado: ${vb} vB (assinatura simples). Uma transferência normal tem 1 entrada e 2 saídas (destino e troco).`,
+      invalid: "Indica entre 1 e 500 entradas e entre 1 e 50 saídas."
+    },
     consTitle: "Calculadora de Consolidação (juntar compras mensais)",
     consLabel: "Número de entradas (UTXOs):",
     scriptLabel: "Tipo de endereço:",
@@ -37,6 +46,15 @@ const I18N = {
     offline: "server unreachable, figures not updated",
     noData: ["No fee data", "The fee service has not answered yet. Nothing here is a real price; retrying within a minute."],
     speedsTitle: "How much does a standard transfer cost right now?",
+    est: {
+      title: "How much would my transaction cost?",
+      type: "Type:",
+      inputs: "Inputs:",
+      outputs: "Outputs:",
+      types: { segwit: "SegWit (bc1q…)", taproot: "Taproot (bc1p…)", legacy: "Legacy (starts with 1…)" },
+      meta: (vb) => `Estimated size: ${vb} vB (single signature). A normal transfer has 1 input and 2 outputs (recipient and change).`,
+      invalid: "Enter 1 to 500 inputs and 1 to 50 outputs."
+    },
     consTitle: "UTXO Consolidation Calculator (merge monthly buys)",
     consLabel: "Number of inputs (UTXOs):",
     scriptLabel: "Address type:",
@@ -72,6 +90,7 @@ let currency = "eur";
 let lastFees = null;
 let offline = false;
 let lastCons = null;
+let lastEst = null; // null: nothing yet; false: the values typed are out of range
 let lastHistory = null;
 
 function fmtEur(v) { return `${Number(v).toFixed(2)} €`; }
@@ -151,6 +170,13 @@ function renderAll() {
   document.getElementById("langBtn").textContent = t.toggle;
   document.getElementById("currBtn").textContent = currency === "eur" ? "USD" : "EUR";
   document.getElementById("speedsTitle").textContent = t.speedsTitle;
+  document.getElementById("estTitle").textContent = t.est.title;
+  document.getElementById("estTypeLabel").textContent = t.est.type;
+  document.getElementById("estInputsLabel").textContent = t.est.inputs;
+  document.getElementById("estOutputsLabel").textContent = t.est.outputs;
+  for (const opt of document.getElementById("estType").options) {
+    opt.textContent = t.est.types[opt.value];
+  }
   document.getElementById("consTitle").textContent = t.consTitle;
   document.getElementById("consLabel").textContent = t.consLabel;
   document.getElementById("scriptLabel").textContent = t.scriptLabel;
@@ -178,7 +204,7 @@ function renderAll() {
     const [h, s] = t.noData;
     document.getElementById("headline").textContent = h;
     document.getElementById("subline").textContent = s;
-    for (const id of ["meta", "speedsGrid", "consGrid", "consMeta"]) {
+    for (const id of ["meta", "speedsGrid", "estGrid", "estMeta", "consGrid", "consMeta"]) {
       const el = document.getElementById(id);
       el.textContent = "";
       el.innerHTML = "";
@@ -203,6 +229,14 @@ function renderAll() {
       .join(" · ");
   }
   renderStats(lastHistory);
+  if (lastEst === false) {
+    document.getElementById("estGrid").innerHTML = "";
+    document.getElementById("estMeta").textContent = t.est.invalid;
+  } else if (lastEst && lastFees?.mode !== "fallback") {
+    renderCards("estGrid", lastEst);
+    document.getElementById("estMeta").textContent =
+      t.est.meta(Number(lastEst.vbytes).toLocaleString());
+  }
   if (lastCons && lastFees?.mode !== "fallback") {
     renderCards("consGrid", lastCons);
     document.getElementById("consMeta").textContent =
@@ -216,6 +250,29 @@ async function fetchJson(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
   return r.json();
+}
+
+let estSeq = 0;
+
+async function loadEstimate() {
+  const seq = ++estSeq;
+  const inputs = Number(document.getElementById("estInputs").value);
+  const outputs = Number(document.getElementById("estOutputs").value);
+  const fits = (n, max) => Number.isInteger(n) && n >= 1 && n <= max;
+  if (!fits(inputs, 500) || !fits(outputs, 50)) {
+    lastEst = false;
+    renderAll();
+    return;
+  }
+  const type = encodeURIComponent(document.getElementById("estType").value);
+  try {
+    const data = await fetchJson(`/api/estimate?type=${type}&inputs=${inputs}&outputs=${outputs}`);
+    if (seq !== estSeq) return; // a newer value was requested meanwhile
+    lastEst = data;
+    renderAll();
+  } catch (err) {
+    console.warn("Transaction estimate unavailable:", err);
+  }
 }
 
 async function loadConsolidation(inputs) {
@@ -247,6 +304,7 @@ async function refresh() {
   } catch (err) {
     console.warn("Fee history unavailable:", err);
   }
+  await loadEstimate();
   await loadConsolidation(document.getElementById("inputsRange").value);
 }
 
@@ -262,6 +320,9 @@ document.getElementById("inputsRange").addEventListener("input", (e) => {
   document.getElementById("inputsPill").textContent = e.target.value;
   loadConsolidation(e.target.value);
 });
+for (const id of ["estType", "estInputs", "estOutputs"]) {
+  document.getElementById(id).addEventListener("input", loadEstimate);
+}
 document.getElementById("scriptSel").addEventListener("change", () => {
   loadConsolidation(document.getElementById("inputsRange").value);
 });

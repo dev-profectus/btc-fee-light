@@ -45,14 +45,14 @@ def test_placeholder_fees_are_not_shown_as_a_green_light() -> None:
 
     assert page["lamp"] == "lamp off"
     assert "Sem dados" in page["headline"]
-    assert page["speedsGrid"] == page["consGrid"] == ""
+    assert page["speedsGrid"] == page["estGrid"] == page["consGrid"] == ""
 
 
 def test_live_fees_replace_the_no_data_state() -> None:
     _, page = _show({**LIVE, "mode": "fallback"}, LIVE)
 
     assert page["lamp"] == "lamp green"
-    assert page["speedsGrid"] and page["consGrid"]
+    assert page["speedsGrid"] and page["estGrid"] and page["consGrid"]
 
 
 def test_a_failed_refresh_is_said_until_one_works() -> None:

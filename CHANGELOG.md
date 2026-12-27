@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- `GET /api/estimate`: vBytes and sats/EUR/USD of a typical `segwit`, `taproot` or `legacy` (P2PKH) transaction at the three cached rates, with a matching section on the page.
 
 ## [1.7.1] - 2026-12-27
 ### Changed

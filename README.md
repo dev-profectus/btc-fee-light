@@ -34,6 +34,7 @@ Newcomers opening a Bitcoin fee explorer see numbers like `14 sat/vB` and have n
 - **100% Read-Only & Zero-Custody:** Never asks for wallets, addresses, xpubs, or keys.
 - **Bilingual UI (`PT-PT` / `EN`):** Self-contained single-page app with strict `Content-Security-Policy` headers.
 - **UTXO Consolidation Calculator:** Interactive slider (`2–200` inputs → 1 output) with an address-type selector — Native SegWit (`P2WPKH`, default), Taproot (`P2TR`) or Nested SegWit (`P2SH-P2WPKH`) — showing exact vBytes, sats, EUR, and USD.
+- **Typical Transaction Estimate (`/api/estimate`):** vBytes and cost of a SegWit, Taproot or legacy transaction at the fast, normal and economy rates, also on the page.
 - **Custom Estimate API (`/api/v1/estimate`):** vBytes, sats, EUR, USD and a traffic-light level for any `1–500` inputs × `1–50` outputs of one script type, served from the cached fee snapshot.
 - **Fee History (`/api/v1/history`):** the sparkline samples with min / average / max, also shown under the chart in the selected currency.
 - **Fee Trend (`/api/history`):** `rising`, `falling` or `stable`, comparing the newer and older half of the last 30 samples (at least 1 sat/vB and 10%), with the newest samples (`?limit=1–144`, default 30). `null` until there are two samples or while only placeholder data exists. Samples live in memory (at most 144) and are lost on restart; no upstream call.
@@ -70,6 +71,12 @@ vBytes are exact BIP141 virtual sizes, `ceil(weight / 4)`, for single-key spends
 - **Inputs:** `P2WPKH` 68 vB, `P2TR` key-path 57.5 vB, `P2SH-P2WPKH` 91 vB. ECDSA signatures use the 72-byte worst case; Taproot uses 64-byte `SIGHASH_DEFAULT` Schnorr signatures.
 - **Outputs:** 31 / 43 / 32 vB.
 - **Fixed overhead:** 10.5 vB, growing by 2 vB once the input or output count reaches 253 (CompactSize).
+
+### Typical Transaction Estimate
+```bash
+curl "http://127.0.0.1:8000/api/estimate?type=legacy&inputs=2&outputs=2"
+```
+`type` is `segwit` (P2WPKH, default), `taproot` (P2TR) or `legacy` (P2PKH), `inputs` is `1–500` (default 1) and `outputs` `1–50` (default 2); other values get HTTP 422. It returns `vbytes`, `mode`, `updated_at` and `fast` / `medium` / `economy`, each with `sat_per_vb`, `sats`, `eur` and `usd`, from the cached fee snapshot. A P2PKH input counts 148 vB and an output 34 vB. With `mode: "fallback"` the rates are placeholders, not prices.
 
 ### Fee History API
 ```bash

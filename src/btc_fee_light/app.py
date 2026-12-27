@@ -26,6 +26,7 @@ from btc_fee_light.fees import (
     env_float,
     estimate_consolidation_vbytes,
     estimate_tx_vbytes,
+    estimate_typed_vbytes,
     fee_trend,
     summarize_history,
 )
@@ -275,6 +276,39 @@ def estimate(
         "network_light": snap.light,
         "mode": snap.mode,
         "speeds": {name: est.__dict__ for name, est in speeds.items()},
+    }
+
+
+@app.get("/api/estimate")
+def estimate_by_type(
+    tx_type: Literal["segwit", "taproot", "legacy"] = Query(
+        default="segwit",
+        alias="type",
+        description="segwit (P2WPKH), taproot (P2TR) or legacy (P2PKH).",
+    ),
+    inputs: int = Query(default=1, ge=1, le=500, description="Number of inputs (UTXOs)."),
+    outputs: int = Query(default=2, ge=1, le=50, description="Number of outputs."),
+) -> dict[str, Any]:
+    """vBytes and fee in sats/EUR/USD of a typical transaction, at each cached fee rate."""
+    snap = STORE.get_snapshot()
+    vbytes = estimate_typed_vbytes(tx_type, inputs, outputs)
+    return {
+        "type": tx_type,
+        "inputs": inputs,
+        "outputs": outputs,
+        "vbytes": vbytes,
+        "mode": snap.mode,
+        "updated_at": snap.updated_at,
+        **{
+            name: asdict(
+                compute_speed_estimate(tier.sat_per_vb, vbytes, snap.btc_eur, snap.btc_usd)
+            )
+            for name, tier in (
+                ("fast", snap.fast),
+                ("medium", snap.medium),
+                ("economy", snap.economy),
+            )
+        },
     }
 
 
