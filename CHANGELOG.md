@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- CI scans the Compose template with `compose-guard` 1.9.0 (37 rules).
 
 ## [1.8.0] - 2026-12-27
 ### Added
