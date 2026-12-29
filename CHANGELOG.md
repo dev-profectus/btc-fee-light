@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- The Compose template reads an optional `.env`, so the settings of `.env.example`, such as the Telegram alerts, reach the container. It needs Docker Compose 2.24 or later.
+
 ### Changed
 - CI scans the Compose template with the `compose-guard` 1.10.0 GitHub Action (37 rules), pinned by commit.
 

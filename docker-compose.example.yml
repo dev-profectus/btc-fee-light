@@ -18,10 +18,15 @@ services:
       - no-new-privileges:true
     ports:
       - "127.0.0.1:8099:8000"
+    # The settings of .env.example, when there is a .env beside this file (Compose 2.24+).
+    env_file:
+      - path: .env
+        required: false
+    # These win over env_file, so they read .env themselves and only hold the defaults.
     environment:
-      - FEE_LIGHT_MODE=live
-      - GREEN_MAX_EUR=0.50
-      - YELLOW_MAX_EUR=2.00
+      - FEE_LIGHT_MODE=${FEE_LIGHT_MODE:-live}
+      - GREEN_MAX_EUR=${GREEN_MAX_EUR:-0.50}
+      - YELLOW_MAX_EUR=${YELLOW_MAX_EUR:-2.00}
     healthcheck:
       test: ["CMD", "python", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=3); c.request('GET','/api/health'); raise SystemExit(0 if c.getresponse().status==200 else 1)"]
       interval: 30s
