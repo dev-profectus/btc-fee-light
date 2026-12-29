@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 ### Changed
-- CI scans the Compose template with `compose-guard` 1.9.0 (37 rules).
+- CI scans the Compose template with the `compose-guard` 1.10.0 GitHub Action (37 rules), pinned by commit.
 
 ## [1.8.0] - 2026-12-27
 ### Added

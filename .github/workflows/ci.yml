@@ -57,10 +57,18 @@ jobs:
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks detect --source . --verbose --redact
       - name: Run compose-guard on Compose template
-        run: |
-          docker run --rm -v "${{ github.workspace }}:/scan:ro" \
-            ghcr.io/dev-profectus/compose-guard:1.9.1 \
-            /scan/docker-compose.example.yml --min-score 100 --fail-on high
+        id: compose-guard
+        uses: dev-profectus/compose-guard@5999964febbd658fd92e3cddb99452766fe38937 # v1.10.0
+        with:
+          path: docker-compose.example.yml
+          min-score: "100"
+          fail-on: high
+          format: github
+
+      - name: compose-guard score
+        env:
+          SCORE: ${{ steps.compose-guard.outputs.score }}
+        run: test -n "$SCORE" && echo "::notice title=compose-guard::lowest score $SCORE/100"
 
   container:
     name: Build & Publish Container (GHCR)
